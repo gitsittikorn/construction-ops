@@ -1,5 +1,9 @@
 # Bug tracker
 
+## UX-011 (Medium, fixed) - 2026-11-28: the daily minus button seemed to do nothing
+
+Reducing a count requires a reason; with the reason box empty the write was refused and the message appeared far above the table. The button now opens a confirmation with an editable reason. The truck window on the record page can also add, edit and delete trips. Regression: src/test/quickRecord.test.tsx, e2e/quick-record.spec.ts. Gate: frontend 489/489, backend 20/20, Rules 17/17, integration 14/14, build, smoke, browser 82/82 (port 5184). Not deployed.
+
 ## UX-010 (Medium, changed on request) - 2026-11-28: three similar names under trip recording
 
 Pages are now บันทึกเที่ยว, ตรวจยอดและปิดวัน and ประวัติแบบเดิม. The old list no longer adds records; view, edit and delete remain. Regression: browser specs updated (e2e/legacyTrip.ts seeds a record to exercise the old form). Gate: frontend 484/484, backend 20/20, Rules 16/16, integration 13/13, build, smoke; browser 81/82 in the full run, then the one failing spec file rewritten and rerun 4/4.

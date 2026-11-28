@@ -112,6 +112,16 @@ for (const viewport of [
     await expect(page.getByText('ลบสำเร็จ 2 รายการ')).toBeVisible();
     await expect(page.getByLabel('เที่ยวทั้งหมดของวัน')).toHaveText('0');
 
+    await page.getByRole('button', { name: 'บันทึก 1 เที่ยว 80-0001', exact: true }).click();
+    await expect(page.getByLabel('เที่ยวทั้งหมดของวัน')).toHaveText('1');
+    await openMenu(page, 'ตรวจยอดและปิดวัน');
+    await page.getByRole('button', { name: 'ลดเที่ยว 80-0001', exact: true }).click();
+    const minus = page.getByRole('alertdialog');
+    await expect(minus.getByRole('textbox')).toHaveValue('บันทึกเกิน');
+    await minus.getByRole('button', { name: 'ยืนยันลด 1 เที่ยว', exact: true }).click();
+    await expect(minus).toHaveCount(0);
+    expect(await todayTrips(page)).toBe(0);
+    expect(await fits()).toBe(true);
     await openMenu(page, 'ข้อมูลพื้นฐาน');
     await page.getByRole('button', { name: 'แหล่งดิน', exact: true }).click();
     const box = page.getByRole('checkbox', { name: 'เลือก แหล่งดิน บ่อหนึ่ง', exact: true });

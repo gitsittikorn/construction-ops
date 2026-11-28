@@ -258,3 +258,26 @@ it('keeps the local audit small per tap and totals trips by truck type', () => {
   const rows = reportRows(typed, emptyReportFilter);
   expect(reportTable(typed, rows, 'truckType')[1].slice(0, 2)).toEqual(['หกล้อ', 2]);
 });
+
+it('adds and removes trips inside the truck window', async () => {
+  render(<Harness initial={structuredClone(base)} owner="ui-three" />);
+  await screen.findByRole('button', { name: 'รายละเอียด 80-0001' });
+  fireEvent.click(screen.getByRole('button', { name: 'รายละเอียด 80-0001' }));
+  const dialog = () => within(screen.getByRole('dialog'));
+  await act(async () => {
+    fireEvent.click(dialog().getByRole('button', { name: '+ เพิ่ม 1 เที่ยว' }));
+  });
+  await new Promise((resolve) => setTimeout(resolve, 750));
+  await act(async () => {
+    fireEvent.click(dialog().getByRole('button', { name: '+ เพิ่ม 1 เที่ยว' }));
+  });
+  expect(todayTrips()).toHaveLength(2);
+  fireEvent.click(dialog().getByRole('button', { name: 'ลบเที่ยวที่ 1 ในหน้าต่างรถ' }));
+  const confirm = within(screen.getByRole('alertdialog'));
+  expect(confirm.getByRole('textbox')).toHaveValue('บันทึกเกิน');
+  await act(async () => {
+    fireEvent.click(confirm.getByRole('button', { name: 'ยืนยันลบรายการ' }));
+  });
+  expect(todayTrips()).toHaveLength(1);
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+});

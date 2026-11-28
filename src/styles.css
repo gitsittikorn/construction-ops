@@ -2491,3 +2491,24 @@ tr.selected {
   align-items: center;
   min-height: 44px;
 }
+
+.truck-history {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.truck-history li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid #e6e9e6;
+}
+.truck-history li > span {
+  display: grid;
+  flex: 1 1 160px;
+}
+.truck-history button {
+  min-height: 44px;
+}

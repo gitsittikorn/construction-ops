@@ -73,6 +73,8 @@ export default function DailyPanel({
     [deleteReason, setDeleteReason] = useState(''),
     [busy, setBusy] = useState(false),
     [driveVisible, setDriveVisible] = useState(false),
+    [minusRow, setMinusRow] = useState(''),
+    [minusReason, setMinusReason] = useState(''),
     [copyPreview, setCopyPreview] = useState<ReturnType<typeof duplicatePreview> | null>(null),
     [truckFilter, setTruckFilter] = useState(''),
     [driverFilter, setDriverFilter] = useState(''),
@@ -123,6 +125,12 @@ export default function DailyPanel({
       now = Date.now();
     if (lastTap.current.key === key && now - lastTap.current.at < 350) return;
     lastTap.current = { key, at: now };
+    // Reducing a count needs a reason. Ask here, not through a message far above the table.
+    if (delta < 0 && !reason.trim()) {
+      setMinusReason('บันทึกเกิน');
+      setMinusRow(row.id);
+      return;
+    }
     void mutate((old) =>
       saveDailyRow(
         old,
@@ -838,6 +846,43 @@ export default function DailyPanel({
             </form>
           )}
           {!shownRows.length && <p>ยังไม่มีรถตามตัวกรอง เลือกรถและคนขับเพื่อเริ่มบันทึก</p>}
+          {rows.some((r) => r.id === minusRow) &&
+            (() => {
+              const row = rows.find((r) => r.id === minusRow)!;
+              return (
+                <ConfirmDialog
+                  title={`ลด 1 เที่ยวของ ${name(row.truckId)}`}
+                  message={`จาก ${row.tripCount} เหลือ ${row.tripCount - 1} เที่ยว โดยเก็บประวัติการแก้ไขไว้`}
+                  confirmLabel="ยืนยันลด 1 เที่ยว"
+                  cancelLabel="ยกเลิก"
+                  disabled={!minusReason.trim()}
+                  onCancel={() => setMinusRow('')}
+                  onConfirm={async () => {
+                    await onChange((old) =>
+                      saveDailyRow(
+                        old,
+                        session.id,
+                        session.body.version,
+                        { ...row, tripCount: row.tripCount - 1 },
+                        owner,
+                        minusReason,
+                      ),
+                    );
+                    setMinusRow('');
+                    setError('');
+                    setNotice('ลดเที่ยวแล้ว ประวัติเดิมยังอยู่');
+                  }}
+                >
+                  <label className="field">
+                    <span>เหตุผลที่ลดเที่ยว</span>
+                    <input
+                      value={minusReason}
+                      onChange={(event) => setMinusReason(event.target.value)}
+                    />
+                  </label>
+                </ConfirmDialog>
+              );
+            })()}
           {rows.some((r) => r.id === deleteRow) &&
             (() => {
               const row = rows.find((r) => r.id === deleteRow)!;

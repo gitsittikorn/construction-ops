@@ -605,7 +605,7 @@ export default function QuickRecordPanel({
                   disabled={state === 'closed'}
                   aria-label={`ลบ ${tripLabel(trip)}`}
                   onClick={() => {
-                    setRemoveReason('');
+                    setRemoveReason('บันทึกเกิน');
                     setRemoving(trip);
                   }}
                 >
@@ -692,6 +692,19 @@ export default function QuickRecordPanel({
           capacity={capacities[card.id]}
           trips={trips.filter((trip) => trip.truckId === card.id)}
           onClose={() => setOpenTruck('')}
+          closed={state === 'closed' || !card.active}
+          saving={saving.includes(card.id)}
+          feedback={error || message}
+          onAdd={() => record(card.id)}
+          onEdit={setEditTrip}
+          onDelete={
+            canDelete
+              ? (trip) => {
+                  setRemoveReason('บันทึกเกิน');
+                  setRemoving(trip);
+                }
+              : undefined
+          }
           onApply={(override, capacity) => {
             setOverrides((all) => ({ ...all, [card.id]: override }));
             if (capacity) setCapacities((all) => ({ ...all, [card.id]: capacity }));
@@ -828,7 +841,19 @@ function TruckDialog({
   trips,
   onClose,
   onApply,
+  closed,
+  saving,
+  feedback,
+  onAdd,
+  onEdit,
+  onDelete,
 }: {
+  closed: boolean;
+  saving: boolean;
+  feedback: string;
+  onAdd: () => void;
+  onEdit: (trip: DayTrip) => void;
+  onDelete?: (trip: DayTrip) => void;
   data: Data;
   truck: Master;
   values: ReturnType<typeof nextTripDefaults>;
@@ -854,6 +879,50 @@ function TruckDialog({
   }
   return (
     <Dialog title={`รถ ${truck.name}`} onClose={onClose}>
+      <h3>เที่ยวของวันนี้ ({trips.length} เที่ยว)</h3>
+      <button
+        type="button"
+        className="record-button"
+        disabled={closed || saving || (!values.capacity && !capacity)}
+        onClick={onAdd}
+      >
+        {saving ? 'กำลังบันทึก…' : '+ เพิ่ม 1 เที่ยว'}
+      </button>
+      <p role="status">{feedback}</p>
+      <ol className="truck-history">
+        {[...trips].reverse().map((trip) => (
+          <li key={trip.key}>
+            <span>
+              เที่ยวที่ {trip.sequence} · {time(trip.recordedAt)}
+              <small>
+                {[name(trip.driverId), name(trip.sourceId)].filter(Boolean).join(' · ')}
+              </small>
+            </span>
+            <button
+              type="button"
+              className="secondary"
+              disabled={closed}
+              aria-label={`แก้เที่ยวที่ ${trip.sequence} ในหน้าต่างรถ`}
+              onClick={() => onEdit(trip)}
+            >
+              แก้ไข
+            </button>
+            {onDelete && (
+              <button
+                type="button"
+                className="danger-outline"
+                disabled={closed}
+                aria-label={`ลบเที่ยวที่ ${trip.sequence} ในหน้าต่างรถ`}
+                onClick={() => onDelete(trip)}
+              >
+                ลบ
+              </button>
+            )}
+          </li>
+        ))}
+      </ol>
+      {!trips.length && <p>ยังไม่มีเที่ยว</p>}
+      <h3>เปลี่ยนค่าสำหรับเที่ยวถัดไป</h3>
       <form onSubmit={submit} className="form-grid">
         {!values.capacity && (
           <label className="field">
@@ -890,16 +959,6 @@ function TruckDialog({
           ใช้กับเที่ยวถัดไป
         </button>
       </form>
-      <h3>ประวัติของวันนี้</h3>
-      <ol className="truck-history">
-        {[...trips].reverse().map((trip) => (
-          <li key={trip.key}>
-            เที่ยวที่ {trip.sequence} · {time(trip.recordedAt)} ·{' '}
-            {[name(trip.driverId), name(trip.sourceId)].filter(Boolean).join(' · ')}
-          </li>
-        ))}
-      </ol>
-      {!trips.length && <p>ยังไม่มีเที่ยว</p>}
     </Dialog>
   );
 }
