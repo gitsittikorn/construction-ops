@@ -1,5 +1,9 @@
 # Roadmap progress — Construction Ops
 
+## Deployment of rules and web app - 2026-11-28
+
+User instruction. Previous live rules (393966b4) matched the repository and were backed up; published ruleset ce46e479, verified identical to firestore.rules. Then built 9d3db99 with --base=/ and published to Hosting. Without signing in: sign-in button present, service worker scope /, no errors, Google sign-in window opens, new filter text present in the live bundle. main fast-forwarded. NOT VERIFIED: signed-in use, customer contact sync on the real project, realtime between two devices, physical devices.
+
 ## Realtime, customer contact, record filter and team colours - 2026-11-28
 
 User requests after deployment. A Firestore listener signals the existing sync (30 s fallback kept); projects take two optional customer phones and a LINE ID; the record page filters by has-trips; team badges have fixed colours. firestore.rules changed (project contact fields) and is NOT yet published: projects using those fields stay queued until it is. Gate: frontend 488/488, backend 20/20, Rules 17/17, integration 14/14, build, smoke, browser 82/82 (port 5184). Not deployed. Realtime between two physical devices NOT VERIFIED.
