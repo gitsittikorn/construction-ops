@@ -18,6 +18,7 @@ vi.mock('../cloudFirestore', () => ({
     pull: vi.fn().mockResolvedValue({ records: [], cursors: {} }),
     push: vi.fn(async (_owner, _collection, entry) => entry.desired),
     read: vi.fn().mockResolvedValue(null),
+    watch: vi.fn(() => vi.fn()),
   },
 }));
 vi.mock('../firebase', () => ({
@@ -208,4 +209,27 @@ it('still closes the workspace when a refused write turns out to be lost access'
   expect((await loadData('test-owner')).sync!.entries['projects/p'].status).toBe('pending');
   vi.mocked(firestoreTransport.authorize).mockReset().mockResolvedValue(undefined);
   vi.mocked(firestoreTransport.push).mockImplementation(async (_o, _c, entry) => entry.desired);
+});
+
+it('pulls another device change as soon as it is signalled and stops listening on exit', async () => {
+  await persistData('test-owner', fixture());
+  await updateData('test-owner', (data) => data);
+  const stop = vi.fn();
+  let signal = () => {};
+  vi.mocked(firestoreTransport.watch!).mockImplementation((_owner, _cursors, changed) => {
+    signal = changed;
+    return stop;
+  });
+  const view = render(<App />);
+  await waitFor(() => expect(firestoreTransport.watch).toHaveBeenCalled());
+  await waitFor(() => expect(firestoreTransport.pull).toHaveBeenCalled());
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  const before = vi.mocked(firestoreTransport.pull).mock.calls.length;
+  await act(async () => signal());
+  await waitFor(
+    () => expect(vi.mocked(firestoreTransport.pull).mock.calls.length).toBeGreaterThan(before),
+    { timeout: 3000 },
+  );
+  view.unmount();
+  expect(stop).toHaveBeenCalled();
 });

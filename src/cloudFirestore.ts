@@ -6,6 +6,7 @@ import {
   getDocFromServer,
   getDocsFromServer,
   limit,
+  onSnapshot,
   orderBy,
   query,
   runTransaction,
@@ -216,7 +217,39 @@ export async function pullCloud(owner: string, cursors: SyncState['cursors']): P
   }
   return { records, cursors: next };
 }
+export function watchCloud(
+  owner: string,
+  cursors: SyncState['cursors'],
+  changed: () => void,
+  failed: (error: unknown) => void,
+) {
+  const db = ownerDatabase(owner);
+  const stops = collections.map((kind) => {
+    const cursor = cursors[kind];
+    // Only records newer than the last pull are listened to, so listening stays cheap.
+    const since = cursor?.seconds
+      ? new Timestamp(cursor.seconds, cursor.nanoseconds)
+      : Timestamp.fromMillis(Date.now() - 300000);
+    const constraints: QueryConstraint[] = [
+      where('serverUpdatedAt', '>', since),
+      orderBy('serverUpdatedAt'),
+    ];
+    if (kind === 'workspaces' && companyRole(owner) === 'operator')
+      constraints.unshift(where('payload.recordType', 'in', ['daily', 'evidence', 'survey']));
+    return onSnapshot(
+      query(collection(db, 'users', companyId(owner), kind), ...constraints),
+      (snapshot) => {
+        // Local echoes of this client's own pending writes are not news.
+        if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
+        if (snapshot.docChanges().some((change) => change.type !== 'removed')) changed();
+      },
+      failed,
+    );
+  });
+  return () => stops.forEach((stop) => stop());
+}
 export const firestoreTransport: CloudTransport = {
+  watch: watchCloud,
   restoreDocuments: async (owner) =>
     (await import('./documentRecovery')).restoreDocumentMetadata(owner),
   authorize: authorizeCloud,

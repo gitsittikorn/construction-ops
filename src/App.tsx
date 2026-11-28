@@ -327,6 +327,50 @@ export default function App({
     const timer = window.setTimeout(() => void sync(false), 500);
     return () => window.clearTimeout(timer);
   }, [localOperations, owner, online, ready]);
+  // The timers and listeners below always call the sync of the current render.
+  const syncNow = useRef(sync);
+  useEffect(() => {
+    syncNow.current = sync;
+  });
+  useEffect(() => {
+    if (!configured || !online || !ready || !owner || cloudAccess !== 'allowed') return;
+    let active = true,
+      stop: (() => void) | undefined,
+      timer: number | undefined;
+    // A change that arrives while a sync is running is picked up right after it.
+    const soon = () => {
+      if (!active) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (syncLock.current) soon();
+        else void syncNow.current(false);
+      }, 800);
+    };
+    const visible = () => {
+      if (document.visibilityState === 'visible') soon();
+    };
+    document.addEventListener('visibilitychange', visible);
+    window.addEventListener('focus', soon);
+    void import('./cloudFirestore')
+      .then(({ firestoreTransport }) => {
+        if (!active) return;
+        stop = firestoreTransport.watch?.(
+          owner,
+          current.current.sync?.cursors ?? {},
+          soon,
+          // The 30 second sync keeps working when listening is unavailable.
+          (error) => console.warn('realtime updates unavailable', error),
+        );
+      })
+      .catch((error) => console.warn('realtime updates unavailable', error));
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', visible);
+      window.removeEventListener('focus', soon);
+      stop?.();
+    };
+  }, [owner, online, ready, cloudAccess]);
   async function resolve(key: string, choice: 'local' | 'remote') {
     if (!alive.current || syncLock.current || !owner || !online) return;
     syncLock.current = true;

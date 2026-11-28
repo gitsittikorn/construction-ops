@@ -11,7 +11,7 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import { readFile } from 'node:fs/promises';
-import { firestoreTransport } from '../cloudFirestore';
+import { firestoreTransport, watchCloud } from '../cloudFirestore';
 import { synchronize, resolveConflict } from '../cloudSync';
 import { loadData, persistData, updateData } from '../storage';
 import { emptyData } from '../models';
@@ -775,4 +775,28 @@ it('syncs a survey soft delete through real rules', async () => {
   const saved = await loadData(owner);
   expect(saved.sync!.entries['workspaces/survey-1']).toMatchObject({ status: 'synced' });
   expect(saved.workspaces).toEqual([]);
+});
+
+it('signals a listening client when another client writes, and stays quiet after stopping', async () => {
+  const owner = session.owner;
+  const changed = vi.fn(),
+    failed = vi.fn();
+  const stop = watchCloud(owner, {}, changed, failed);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(changed).not.toHaveBeenCalled();
+  const write = (id: string) =>
+    environment.withSecurityRulesDisabled((context) =>
+      setDoc(doc(context.firestore(), 'users', owner, 'masters', id), {
+        id,
+        serverUpdatedAt: serverTimestamp(),
+      }),
+    );
+  await write('first');
+  await vi.waitFor(() => expect(changed).toHaveBeenCalled(), { timeout: 5000 });
+  stop();
+  const calls = changed.mock.calls.length;
+  await write('second');
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  expect(changed.mock.calls.length).toBe(calls);
+  expect(failed).not.toHaveBeenCalled();
 });

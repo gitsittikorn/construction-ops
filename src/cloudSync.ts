@@ -29,6 +29,13 @@ export interface CloudTransport {
   pull(owner: string, cursors: SyncState['cursors']): Promise<CloudBatch>;
   push(owner: string, collection: EntityCollection, entry: SyncEntry): Promise<CloudRecord>;
   read(owner: string, collection: EntityCollection, id: string): Promise<CloudRecord | null>;
+  /** Calls back when another client writes. It only signals; the normal sync reads and merges. */
+  watch?: (
+    owner: string,
+    cursors: SyncState['cursors'],
+    changed: () => void,
+    failed: (error: unknown) => void,
+  ) => () => void;
 }
 export function mergeCloud(data: Data, batch: CloudBatch): Data {
   if (!data.sync) throw Error('ยังไม่ได้เตรียมข้อมูลซิงก์');
