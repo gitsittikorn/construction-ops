@@ -1,5 +1,9 @@
 # Roadmap progress — Construction Ops
 
+## Web app deployment - 2026-11-29
+
+User instruction: published 3e3a4c3 (minus button and truck window editing) to Firebase Hosting; Rules unchanged. Without signing in: sign-in button, no errors, Google sign-in window opens, new text present in the live bundle. main fast-forwarded. Signed-in use NOT VERIFIED by the agent.
+
 ## Deployment of rules and web app - 2026-11-28
 
 User instruction. Previous live rules (393966b4) matched the repository and were backed up; published ruleset ce46e479, verified identical to firestore.rules. Then built 9d3db99 with --base=/ and published to Hosting. Without signing in: sign-in button present, service worker scope /, no errors, Google sign-in window opens, new filter text present in the live bundle. main fast-forwarded. NOT VERIFIED: signed-in use, customer contact sync on the real project, realtime between two devices, physical devices.
