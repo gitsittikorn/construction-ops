@@ -690,3 +690,20 @@ test('evidence cannot be reparented out of a sealed day or rewritten after a lat
   await assertFails(setDoc(ref(worker, unused.id), envelope(unused)));
   await assertSucceeds(setDoc(ref(root, unused.id), envelope(unused)));
 });
+
+test('project customer phones and LINE ID are accepted only as short strings', async () => {
+  const db = env.authenticatedContext('admin').firestore();
+  const write = (id, extra) =>
+    setDoc(doc(db, 'users', 'admin', 'projects', id), envelope({ ...project(id), ...extra }));
+  await assertSucceeds(
+    write('contact-ok', {
+      customerPhone: '000-000-0001',
+      customerPhone2: '000-000-0002',
+      customerLine: 'line-id',
+    }),
+  );
+  await assertSucceeds(write('contact-none', {}));
+  await assertFails(write('contact-number', { customerPhone: 1 }));
+  await assertFails(write('contact-long', { customerLine: 'x'.repeat(101) }));
+  await assertFails(write('contact-unknown', { customerPhone3: '1' }));
+});

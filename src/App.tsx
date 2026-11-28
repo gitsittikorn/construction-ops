@@ -46,6 +46,7 @@ import TruckDriverFields from './TruckDriverFields';
 import DriverNameFields from './DriverNameFields';
 import TeamOverview from './TeamOverview';
 import NameImportPanel from './NameImportPanel';
+import CustomerContact from './CustomerContact';
 import { pageTitles } from './navigation';
 import SelectableList from './SelectableList';
 import FleetResetPanel from './FleetResetPanel';
@@ -459,6 +460,11 @@ export default function App({
           ...base,
           name: get('name'),
           customer: get('customer'),
+          ...Object.fromEntries(
+            ['customerPhone', 'customerPhone2', 'customerLine']
+              .map((key) => [key, get(key)])
+              .filter(([, value]) => value),
+          ),
           location: get('location'),
           ...parseCoordinateInput(get('coordinates')),
           startDate: get('startDate'),
@@ -1094,6 +1100,7 @@ export default function App({
                               {p.customer || 'ยังไม่ระบุลูกค้า'} ·{' '}
                               {p.location || 'ยังไม่ระบุสถานที่'}
                             </p>
+                            <CustomerContact project={p} />
                             <ProjectCoordinates latitude={p.latitude} longitude={p.longitude} />
                             <p>
                               {p.startDate || '—'} → {p.endDate || 'ยังไม่กำหนด'}
@@ -1571,6 +1578,7 @@ export default function App({
                   </div>
                 ))}
               </dl>
+              <CustomerContact project={viewed} />
               <ProjectCoordinates latitude={viewed.latitude} longitude={viewed.longitude} />
               {canManage && (
                 <div className="confirm-actions">
@@ -1612,6 +1620,9 @@ export default function App({
                   <>
                     {input('name', 'ชื่อโครงการ', 'text', true)}
                     {input('customer', 'ชื่อลูกค้า')}
+                    {input('customerPhone', 'เบอร์โทรลูกค้า 1', 'tel')}
+                    {input('customerPhone2', 'เบอร์โทรลูกค้า 2', 'tel')}
+                    {input('customerLine', 'LINE ID ลูกค้า')}
                     {input('location', 'สถานที่')}
                     <Field label="พิกัด (Lat, Lng)">
                       <input

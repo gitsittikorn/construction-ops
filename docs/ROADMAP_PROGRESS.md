@@ -1,5 +1,9 @@
 # Roadmap progress — Construction Ops
 
+## Realtime, customer contact, record filter and team colours - 2026-11-28
+
+User requests after deployment. A Firestore listener signals the existing sync (30 s fallback kept); projects take two optional customer phones and a LINE ID; the record page filters by has-trips; team badges have fixed colours. firestore.rules changed (project contact fields) and is NOT yet published: projects using those fields stay queued until it is. Gate: frontend 488/488, backend 20/20, Rules 17/17, integration 14/14, build, smoke, browser 82/82 (port 5184). Not deployed. Realtime between two physical devices NOT VERIFIED.
+
 ## Deployment - 2026-11-28
 
 User instructed push to main and deploy. main fast-forwarded to 6eb140e. GitHub Pages workflow run manually by the user (success). On the user's instruction the same commit was then built with `vite build --base=/` and published with `firebase deploy --only hosting` to https://khok-kloi-backhoe-engineering.web.app (also .firebaseapp.com). Checked without signing in: HTTP 200, service worker scope /, no console errors, Google sign-in window reaches accounts.google.com. Rules and data were not touched. NOT VERIFIED: completed sign-in, data sync, Sheets/Drive authorisation from the new origin (needs the origin in the OAuth client), physical devices. GitHub Pages stays published but its domain is not in Firebase authorised domains. Redeploy: `npx tsc -b && npx vite build --base=/ && npx firebase deploy --only hosting`; a plain `npm run build` produces the Pages path and must not be uploaded to Hosting.

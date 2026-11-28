@@ -7,6 +7,10 @@ export interface Base {
 export interface Project extends Base {
   name: string;
   customer: string;
+  /** Optional customer contact; absent when not filled in. */
+  customerPhone?: string;
+  customerPhone2?: string;
+  customerLine?: string;
   location: string;
   latitude?: number;
   longitude?: number;

@@ -2,6 +2,7 @@ import { Truck } from 'lucide-react';
 import type { Data, Master } from './models';
 import { matchesMaster, tagNames, truckTypes } from './masterData';
 import RowActions from './RowActions';
+import { teamColors, teamStyle } from './teamColors';
 import SelectableList, { type RecordAccess } from './SelectableList';
 
 // Trucks and drivers stay separate records; this only shows and searches them together.
@@ -50,6 +51,7 @@ export default function FleetList({
   onDelete: (record: Master) => void;
 }) {
   const { trucks, spareDrivers, driverOf } = fleetRows(data, query, tagId, truckType);
+  const colors = teamColors(data.masters);
   const any = data.masters.some((item) => item.kind === 'truck' || item.kind === 'driver');
   const summary = (record: Master, title: string, details: (string | undefined)[]) => (
     <>
@@ -61,7 +63,11 @@ export default function FleetList({
         <small>{details.filter(Boolean).join(' · ')}</small>
         <span className="tag-badges">
           {tagNames(record, data.masters).map((name, index) => (
-            <span className="badge" key={index}>
+            <span
+              className="team-badge"
+              key={index}
+              style={teamStyle(colors, record.tagIds![index])}
+            >
               {name}
             </span>
           ))}

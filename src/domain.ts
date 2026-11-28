@@ -24,6 +24,11 @@ export function workTimestamp(value: string, seconds = false) {
 }
 export function validateProject(project: Project) {
   if (!project.name.trim()) throw Error('กรุณาระบุชื่อโครงการ');
+  for (const phone of [project.customerPhone, project.customerPhone2])
+    if (phone && !/^[+\d][\d\s()+-]{4,24}$/.test(phone))
+      throw Error('เบอร์โทรลูกค้าต้องมี 5–25 ตัวอักษร ใช้ตัวเลข + - วงเล็บ และช่องว่าง');
+  if (project.customerLine && project.customerLine.length > 100)
+    throw Error('LINE ID ต้องไม่เกิน 100 ตัวอักษร');
   if (project.endDate && project.startDate && project.endDate < project.startDate)
     throw Error('วันสิ้นสุดต้องไม่ก่อนวันเริ่มต้น');
   if (

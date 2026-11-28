@@ -202,6 +202,8 @@ export function truckCards(
   session: DailySession | undefined,
   query: string,
   team: string,
+  /** '' shows all; 'with' and 'without' filter by whether the truck has a trip that day. */
+  trips: '' | 'with' | 'without' = '',
 ) {
   const counts = new Map(session?.body.rows.map((row) => [row.truckId, row]) ?? []);
   const byId = new Map(data.masters.map((item) => [item.id, item]));
@@ -222,6 +224,7 @@ export function truckCards(
     })
     .filter(
       (card) =>
+        (!trips || card.trips > 0 === (trips === 'with')) &&
         (!team || (team === noTeam ? !card.teams.length : card.teams.includes(team))) &&
         // Exact partial matches only: a near miss here would put a trip on the wrong truck.
         searchRank(

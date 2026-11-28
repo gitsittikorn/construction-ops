@@ -44,7 +44,7 @@ export function validateCloudRecord(
     throw Error('ข้อมูล Cloud มีฟิลด์ไม่ครบ');
   const optional =
     collection === 'projects'
-      ? ['latitude', 'longitude']
+      ? ['latitude', 'longitude', 'customerPhone', 'customerPhone2', 'customerLine']
       : collection === 'masters'
         ? [
             'capacity',
@@ -113,6 +113,15 @@ export function validateCloudRecord(
       validatePriceHistory([p.soilPrice]);
     }
   }
+  if (
+    collection === 'projects' &&
+    ['customerPhone', 'customerPhone2', 'customerLine'].some(
+      (field) =>
+        p[field] !== undefined &&
+        (typeof p[field] !== 'string' || p[field].length > (field === 'customerLine' ? 100 : 25)),
+    )
+  )
+    throw Error('ข้อมูลติดต่อลูกค้า Cloud ไม่ถูกต้อง');
   if (
     collection === 'projects' &&
     (!['draft', 'active', 'completed', 'archived'].includes(String(p.status)) ||

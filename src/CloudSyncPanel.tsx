@@ -53,6 +53,9 @@ function Version({ record, data }: { record: CloudRecord | null; data: Data }) {
   else
     rows.push(
       ['ลูกค้า', p.customer],
+      ['เบอร์โทรลูกค้า 1', p.customerPhone ?? ''],
+      ['เบอร์โทรลูกค้า 2', p.customerPhone2 ?? ''],
+      ['LINE ID ลูกค้า', p.customerLine ?? ''],
       ['สถานที่', p.location],
       ['วันเริ่มต้น', p.startDate],
       ['วันสิ้นสุด', p.endDate],

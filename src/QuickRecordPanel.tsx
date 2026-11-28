@@ -26,6 +26,7 @@ import {
 } from './quickRecord';
 import { useBulkSelection } from './useBulkSelection';
 import { useDailyUi } from './useDailyUi';
+import { teamColors, teamStyle } from './teamColors';
 import { managesBusiness } from './workspaceIdentity';
 import type { Data, Master } from './models';
 
@@ -58,6 +59,7 @@ const VehicleCard = memo(function VehicleCard({
   province: string;
   driver: string;
   type: string;
+  /** JSON of [name, background, text colour]; a string keeps the memoised card stable. */
   teams: string;
   trips: number;
   disabled: boolean;
@@ -69,7 +71,13 @@ const VehicleCard = memo(function VehicleCard({
     <article className="vehicle-card" aria-label={`รถ ${plate}`}>
       <p className="vehicle-meta">
         <span>{type || 'ไม่ระบุประเภท'}</span>
-        {teams && <span className="badge">{teams}</span>}
+        <span className="team-badges">
+          {(JSON.parse(teams) as [string, string, string][]).map(([name, background, color]) => (
+            <span className="team-badge" key={name} style={{ background, color }}>
+              {name}
+            </span>
+          ))}
+        </span>
       </p>
       <h3>
         {plate} <small>{province}</small>
@@ -142,6 +150,7 @@ export default function QuickRecordPanel({
   const [day, setDay] = useState({ date: workDate(), auto: true });
   const [query, setQuery] = useState(''),
     [team, setTeam] = useState(''),
+    [tripState, setTripState] = useState<'' | 'with' | 'without'>(''),
     [error, setError] = useState(''),
     [message, setMessage] = useState(''),
     [reason, setReason] = useState(''),
@@ -161,7 +170,8 @@ export default function QuickRecordPanel({
   const date = day.date;
   const session = findSession(data, project, date);
   const state = session?.body.state;
-  const cards = truckCards(data, session, query, team);
+  const cards = truckCards(data, session, query, team, tripState);
+  const colors = teamColors(data.masters);
   const rows = session?.body.rows ?? [];
   const total = rows.reduce((sum, row) => sum + row.tripCount, 0);
   const shown = new Set(cards.map((card) => card.truck.id));
@@ -487,6 +497,24 @@ export default function QuickRecordPanel({
           </div>
         )}
       </div>
+      <div className="chips" role="group" aria-label="กรองการมีเที่ยว">
+        {(
+          [
+            ['', 'ทุกคัน'],
+            ['with', 'มีเที่ยวแล้ว'],
+            ['without', 'ยังไม่มีเที่ยว'],
+          ] as const
+        ).map(([id, title]) => (
+          <button
+            type="button"
+            key={id}
+            aria-pressed={tripState === id}
+            onClick={() => setTripState(id)}
+          >
+            {title}
+          </button>
+        ))}
+      </div>
       <div className="record-toast" aria-live="polite">
         {error && (
           <p className="alert error" role="alert">
@@ -513,7 +541,12 @@ export default function QuickRecordPanel({
             province={item.truck.province ?? ''}
             driver={name(overrides[item.truck.id]?.driverId ?? '') || (item.driver?.name ?? '')}
             type={item.type}
-            teams={item.teamNames.join(', ')}
+            teams={JSON.stringify(
+              item.teams.map((id, index) => {
+                const style = teamStyle(colors, id);
+                return [item.teamNames[index], style.background, style.color];
+              }),
+            )}
             trips={item.trips}
             disabled={state === 'closed' || !item.truck.active}
             saving={saving.includes(item.truck.id)}
@@ -522,7 +555,7 @@ export default function QuickRecordPanel({
           />
         ))}
       </div>
-      {!cards.length && <p className="empty">ไม่พบรถตามคำค้นหรือทีมที่เลือก</p>}
+      {!cards.length && <p className="empty">ไม่พบรถตามตัวกรองที่เลือก</p>}
 
       <section className="panel padded" aria-label="ประวัติเที่ยวล่าสุด">
         <h2>{allTrips ? 'เที่ยวทั้งหมดของวัน' : 'เที่ยวล่าสุด'}</h2>
