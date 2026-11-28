@@ -1,5 +1,9 @@
 # Roadmap progress — Construction Ops
 
+## Deployment - 2026-11-28
+
+User instructed push to main and deploy. main fast-forwarded to 6eb140e. GitHub Pages workflow run manually by the user (success). On the user's instruction the same commit was then built with `vite build --base=/` and published with `firebase deploy --only hosting` to https://khok-kloi-backhoe-engineering.web.app (also .firebaseapp.com). Checked without signing in: HTTP 200, service worker scope /, no console errors, Google sign-in window reaches accounts.google.com. Rules and data were not touched. NOT VERIFIED: completed sign-in, data sync, Sheets/Drive authorisation from the new origin (needs the origin in the OAuth client), physical devices. GitHub Pages stays published but its domain is not in Firebase authorised domains. Redeploy: `npx tsc -b && npx vite build --base=/ && npx firebase deploy --only hosting`; a plain `npm run build` produces the Pages path and must not be uploaded to Hosting.
+
 ## Import, bulk delete and operation-first UI - 2026-11-28
 
 Baseline 5407060; checkpoint 729805c; commits 1b9571c, 21641fc, d980bc1 , 185c407 on branch feat/operation-first-ui. Details, limits and unverified items: [UI_UX_REFACTOR_PROGRESS.md](UI_UX_REFACTOR_PROGRESS.md). Windows, 2026-11-28, from C:, CI=true: format:check, lint (0 errors, 65 warnings), tooling 4/4, typecheck, frontend 471/471, backend 20/20, Rules 16/16, emulator integration 13/13, build and smoke each exit 0; browser suite 82/82 exit 0, run separately on port 5184 because another project holds 5174 (files restored afterwards). A single uninterrupted `npm run check` is therefore not claimed. Commit and push authorised by the user; not merged to main, not deployed. Real services and physical devices NOT VERIFIED.
