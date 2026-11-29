@@ -31,19 +31,21 @@ export function dailyTripSegments(row: DailyRow) {
       {
         driverId: row.driverId,
         sourceId: row.sourceId,
+        soilType: row.soilType,
         capacity: row.capacity,
         tripCount: row.tripCount,
       },
     ];
   const groups = new Map<
     string,
-    { driverId: string; sourceId: string; capacity: number; tripCount: number }
+    { driverId: string; sourceId: string; soilType: string; capacity: number; tripCount: number }
   >();
   for (const trip of activeDailyTrips(row)) {
-    const key = JSON.stringify([trip.driverId, trip.sourceId, trip.capacity]);
+    const key = JSON.stringify([trip.driverId, trip.sourceId, trip.soilType, trip.capacity]);
     const group = groups.get(key) ?? {
       driverId: trip.driverId,
       sourceId: trip.sourceId,
+      soilType: trip.soilType,
       capacity: trip.capacity,
       tripCount: 0,
     };

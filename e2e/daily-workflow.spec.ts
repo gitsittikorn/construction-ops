@@ -590,11 +590,11 @@ test('P6: mixed capacity reconciliation preserves mismatches in the UI, CSV and 
   await page.getByLabel('รูปแบบรายงาน', { exact: true }).selectOption('verification');
   const row = page.locator('section[aria-label="รายงานธุรกิจ"] tbody tr');
   await expect(row).toHaveCount(1);
-  await expect(row.locator('td').nth(6)).toHaveText('4');
-  await expect(row.locator('td').nth(7)).toHaveText('5');
-  await expect(row.locator('td').nth(8)).toHaveText('-1');
-  await expect(row.locator('td').nth(9)).toContainText('หลายความจุ');
-  await expect(row.locator('td').nth(10)).toHaveText('56');
+  await expect(row.locator('td').nth(7)).toHaveText('4');
+  await expect(row.locator('td').nth(8)).toHaveText('5');
+  await expect(row.locator('td').nth(9)).toHaveText('-1');
+  await expect(row.locator('td').nth(10)).toContainText('หลายความจุ');
+  await expect(row.locator('td').nth(11)).toHaveText('56');
   for (const format of ['CSV', 'Excel']) {
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: `ส่งออกรายงาน ${format}`, exact: true }).click();
@@ -605,7 +605,7 @@ test('P6: mixed capacity reconciliation preserves mismatches in the UI, CSV and 
     } else {
       const { readSheet } = await import('read-excel-file/universal');
       const sheet = await readSheet(Uint8Array.from(bytes).buffer, 'รายงาน');
-      expect(sheet[1].slice(6, 11)).toEqual([4, 5, -1, 'หลายความจุ (ใช้ snapshot รายเที่ยว)', 56]);
+      expect(sheet[1].slice(7, 12)).toEqual([4, 5, -1, 'หลายความจุ (ใช้ snapshot รายเที่ยว)', 56]);
     }
   }
   await page.getByLabel('รายงานตั้งแต่วันที่', { exact: true }).fill('2026-12-01');

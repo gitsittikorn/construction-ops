@@ -86,7 +86,7 @@ it('exports Thai XLSX with typed editable numeric cells and text plates, plus to
   const workbook = await readBlobBytes(blob);
   const sheet = await readSheet(workbook, 'รายงาน');
   expect(sheet[0]).toContain('ทะเบียนรถ');
-  expect(sheet.slice(1).some((r) => r[6] === 5)).toBe(true);
+  expect(sheet.slice(1).some((r) => r[7] === 5)).toBe(true);
   const summary = await readSheet(workbook, 'สรุปยอด');
   expect(summary.find((r) => r[0] === 'เที่ยวรวม')?.[1]).toBe(6);
 });
@@ -120,7 +120,7 @@ it('reconciles mixed capacity snapshots once per truck/day without losing the re
   const table = reportTable(value, rows, 'verification');
   const daily = table.slice(1).filter((row) => row.at(-1) === 'วันทำงาน');
   expect(daily).toHaveLength(1);
-  expect(daily[0].slice(6, 12)).toEqual([
+  expect(daily[0].slice(7, 13)).toEqual([
     6,
     7,
     -1,
@@ -135,8 +135,8 @@ it('reconciles mixed capacity snapshots once per truck/day without losing the re
   expect(
     sheet
       .slice(1)
-      .find((row) => row[12] === 'วันทำงาน')
-      ?.slice(6, 11),
+      .find((row) => row[13] === 'วันทำงาน')
+      ?.slice(7, 12),
   ).toEqual([6, 7, -1, 'หลายความจุ (ใช้ snapshot รายเที่ยว)', 80]);
   expect(reportTotals(rows).volume).toBe(80);
 });
@@ -163,14 +163,14 @@ it('never compares a filtered subset of historical drivers with the full truck r
   expect(
     all
       .slice(1)
-      .find((row) => row[12] === 'วันทำงาน')
-      ?.slice(6, 9),
+      .find((row) => row[13] === 'วันทำงาน')
+      ?.slice(7, 10),
   ).toEqual([6, 6, 0]);
   const subset = reportRows(value, { ...emptyReportFilter, driver: 'driver-new' });
   const table = reportTable(value, subset, 'verification');
-  expect(table[1].slice(6, 9)).toEqual([1, '', '']);
-  expect(table[1][10]).toBe(20);
-  expect(table[1][11]).toContain('ไม่เทียบยอดทั้งคัน');
+  expect(table[1].slice(7, 10)).toEqual([1, '', '']);
+  expect(table[1][11]).toBe(20);
+  expect(table[1][12]).toContain('ไม่เทียบยอดทั้งคัน');
 });
 
 it('groups calendar weeks from Monday across year boundaries and months without changing filtered totals', async () => {
@@ -285,4 +285,57 @@ it('exports only the selected proof or the current reopened generation and exclu
   session.body.verifications[row.id].fingerprint = 'obsolete';
   expect(refs()).toEqual(['Evidence: new-proof']);
   expect(reportTotals(reportRows(value, emptyReportFilter)).volume).toBe(60);
+});
+
+it('shows the soil type right after the source and never merges two soil types of one truck', async () => {
+  let value = data();
+  value.masters.push(
+    { ...truck, id: 'red', kind: 'soilType', name: 'ดินแดง' },
+    { ...truck, id: 'sand', kind: 'soilType', name: 'ทราย' },
+  );
+  for (const [soilType, tripCount] of [
+    ['ดินแดง', 6],
+    ['ทราย', 8],
+  ] as const) {
+    const s = dailySessions(value)[0];
+    value = saveDailyRow(
+      value,
+      s.id,
+      s.body.version,
+      { ...s.body.rows[0], soilType, tripCount, reportedTrips: 5 },
+      'admin',
+    );
+  }
+  const rows = reportRows(value, emptyReportFilter);
+  for (const type of ['daily', 'verification'] as const) {
+    const table = reportTable(value, rows, type);
+    expect(table[0].indexOf('ชนิดดิน')).toBe(table[0].indexOf('แหล่งดิน') + 1);
+  }
+  const daily = reportTable(value, rows, 'daily');
+  const soils = daily
+    .slice(1)
+    .filter((row) => row.at(-1) === 'วันทำงาน')
+    .map((row) => [row[6], row[7]]);
+  expect(soils).toHaveLength(3);
+  expect(soils).toEqual(
+    expect.arrayContaining([
+      ['', 5],
+      ['ดินแดง', 1],
+      ['ทราย', 2],
+    ]),
+  );
+  const combined = reportTable(value, rows, 'verification')
+    .slice(1)
+    .find((row) => row.at(-1) === 'วันทำงาน')!;
+  expect(String(combined[6]).split(' / ').sort()).toEqual(['ดินแดง', 'ทราย', 'ไม่ระบุ'].sort());
+  expect(combined[7]).toBe(8);
+  expect(reportCsv(daily)).toContain('ดินแดง');
+  expect(printableReport('x', daily)).toContain('<th>ชนิดดิน</th>');
+  const sheet = await readSheet(
+    await readBlobBytes(await reportWorkbook(value, rows, 'daily')),
+    'รายงาน',
+  );
+  expect(sheet[0][6]).toBe('ชนิดดิน');
+  expect(sheet.flat()).toContain('ทราย');
+  expect(reportTotals(rows).trips).toBe(9);
 });

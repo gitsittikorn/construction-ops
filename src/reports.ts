@@ -47,6 +47,7 @@ export interface ReportRow {
   mixedCapacity?: boolean;
   driverLabel?: string;
   sourceLabel?: string;
+  soilLabel?: string;
   id: string;
   project: string;
   date: string;
@@ -54,6 +55,7 @@ export interface ReportRow {
   driver: string;
   team: string;
   source: string;
+  soilType: string;
   trips: number;
   reported: number | null;
   capacity: number | null;
@@ -88,6 +90,7 @@ export function reportRows(data: Data, filter: ReportFilter): ReportRow[] {
     driver: t.driverId,
     team: '',
     source: t.sourceId,
+    soilType: t.soilType,
     trips: 1,
     reported: null,
     capacity: t.capacityPerTrip ?? null,
@@ -128,6 +131,7 @@ export function reportRows(data: Data, filter: ReportFilter): ReportRow[] {
         driver: segment.driverId,
         team: r.teamId,
         source: segment.sourceId,
+        soilType: segment.soilType,
         trips: segment.tripCount,
         reported: segments.length === 1 ? r.reportedTrips : null,
         capacity: segment.capacity,
@@ -194,6 +198,7 @@ export function reportTable(
         volume: group.reduce((total, row) => total + (row.volume ?? 0), 0),
         driverLabel: [...new Set(group.map((row) => name(row.driver) || 'ไม่ระบุ'))].join(' / '),
         sourceLabel: [...new Set(group.map((row) => name(row.source) || 'ไม่ระบุ'))].join(' / '),
+        soilLabel: [...new Set(group.map((row) => row.soilType || 'ไม่ระบุ'))].join(' / '),
         capacity: capacities.size === 1 ? first.capacity : null,
         mixedCapacity: capacities.size > 1,
         status: complete ? first.status : `${first.status} · เฉพาะเที่ยวที่กรอง ไม่เทียบยอดทั้งคัน`,
@@ -209,6 +214,7 @@ export function reportTable(
         'คนขับ',
         'ทีม',
         'แหล่งดิน',
+        'ชนิดดิน',
         'เที่ยวบันทึก',
         'เที่ยวรายงาน',
         'ผลต่าง',
@@ -225,6 +231,7 @@ export function reportTable(
         r.driverLabel ?? name(r.driver),
         name(r.team),
         r.sourceLabel ?? name(r.source),
+        r.soilLabel ?? r.soilType,
         r.trips,
         r.reported ?? '',
         r.reported === null ? '' : r.trips - r.reported,

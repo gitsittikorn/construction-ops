@@ -1,5 +1,9 @@
 # Roadmap progress — Construction Ops
 
+## Soil type column in reports - 2026-11-29
+
+User request: daily and verification reports (screen, PDF, CSV, XLSX) show the soil type right after the source; report rows are split by soil type so two soil types of one truck are not merged. Totals and money are unchanged. Gate: format, lint (0 errors), typecheck, frontend 503/503, backend 20/20, Rules 17/17, integration 15/15, build, smoke, browser 82/82 (port 5184). Printed PDF appearance NOT VERIFIED on paper.
+
 ## Web app deployment of d1db3fd - 2026-11-29
 
 User instruction: merge to main and deploy. Final gate on the committed code: format, lint (0 errors), typecheck, frontend 502/502, backend 20/20, Rules 17/17, integration 15/15, build, smoke, browser 82/82 (temporary port 5184). main fast-forwarded and pushed; built with --base=/ and published to Firebase Hosting only (Rules unchanged). Without signing in: HTTP 200, bundle index-D4vijlCw.js, sign-in button, service worker scope /, no page errors, new camera text in the live bundle. NOT VERIFIED: signed-in use, Drive upload after confirmation, real webcam or phone. This supersedes the "uncommitted" notes of UX-012 and UX-013.
