@@ -1,5 +1,9 @@
 # Roadmap progress — Construction Ops
 
+## Web app deployment of 96dc603 - 2026-11-29
+
+User instruction: commit, push and deploy. main fast-forwarded; built with --base=/ and published to Firebase Hosting only (Rules unchanged). Without signing in: HTTP 200, bundle index-BGg8ODeQ.js, sign-in button, no page errors, new report code in the live bundle. NOT VERIFIED: signed-in reports and printed output.
+
 ## Soil type column in reports - 2026-11-29
 
 User request: daily and verification reports (screen, PDF, CSV, XLSX) show the soil type right after the source; report rows are split by soil type so two soil types of one truck are not merged. Totals and money are unchanged. Gate: format, lint (0 errors), typecheck, frontend 503/503, backend 20/20, Rules 17/17, integration 15/15, build, smoke, browser 82/82 (port 5184). Printed PDF appearance NOT VERIFIED on paper.
