@@ -1,3 +1,4 @@
+import CameraCapture from './CameraCapture';
 import SearchableSelect from './SearchableSelect';
 import { workspaceMatches } from './workspaceIdentity';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -75,6 +76,7 @@ export default function DrivePanel({
         (active.length === 1 ? active[0].id : '')
       );
     });
+  const [captured, setCaptured] = useState<File[]>([]);
   const [selectedFiles, setSelectedFiles] = useState<{ name: string; size: number }[]>([]);
   const [originals, setOriginals] = useState<{ owner: string; files: Record<string, Blob> }>({
     owner,
@@ -336,7 +338,7 @@ export default function DrivePanel({
         await ensureProjectFolders(project);
       });
       setNotice(
-        selectedFiles.length
+        selectedFiles.length || captured.length
           ? 'เตรียมโฟลเดอร์แล้ว แต่ภาพที่เลือกยังไม่ได้อัปโหลด กรุณากด อัปโหลดไฟล์ที่เลือก'
           : 'เตรียมโฟลเดอร์ตามชื่อโครงการแล้ว กดเปิดโฟลเดอร์ได้ด้านล่าง',
       );
@@ -424,12 +426,13 @@ export default function DrivePanel({
       if (tripId && !trips.some((t) => t.id === tripId && t.projectId === projectId))
         throw Error('เที่ยวรถไม่ตรงกับโครงการ');
       const input = form.elements.namedItem('files') as HTMLInputElement;
-      const files = Array.from(input.files ?? []);
+      const files = [...Array.from(input.files ?? []), ...captured];
       if (!files.length) throw Error('กรุณาเลือกไฟล์');
       await queueFiles(owner, projectId, tripId, files);
       queued = true;
       input.value = '';
       setSelectedFiles([]);
+      setCaptured([]);
       setNotice(
         connected && online
           ? 'เก็บต้นฉบับแล้ว กำลังเริ่มอัปโหลด'
@@ -656,9 +659,25 @@ export default function DrivePanel({
             />
           </label>
         </div>
-        {selectedFiles.length > 0 && (
+        <CameraCapture
+          disabled={busy}
+          onCapture={(file) => setCaptured((files) => [...files, file])}
+        />
+        {captured.map((file) => (
+          <p key={file.name}>
+            {file.name}{' '}
+            <button
+              type="button"
+              onClick={() => setCaptured((files) => files.filter((item) => item !== file))}
+            >
+              เอารูปนี้ออก
+            </button>
+          </p>
+        ))}
+        {selectedFiles.length + captured.length > 0 && (
           <p role="status">
-            เลือกแล้ว {selectedFiles.length} ไฟล์ — ยังไม่ได้ส่ง กรุณากดอัปโหลดไฟล์ที่เลือก
+            เลือกแล้ว {selectedFiles.length + captured.length} ไฟล์ — ยังไม่ได้ส่ง
+            กรุณากดอัปโหลดไฟล์ที่เลือก
           </p>
         )}
         <button className="primary" type="submit" disabled={busy}>

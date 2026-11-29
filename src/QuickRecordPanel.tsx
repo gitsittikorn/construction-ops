@@ -449,7 +449,7 @@ export default function QuickRecordPanel({
       )}
       {state === 'closed' && (
         <p className="alert" role="note">
-          ปิดวันแล้ว บันทึกเพิ่มไม่ได้จนกว่าจะเปิดวันใหม่ที่หน้าตรวจยอดและปิดวัน
+          ปิดวันแล้ว บันทึกเพิ่มไม่ได้จนกว่าจะเปิดวันใหม่ที่หน้ายืนยันยอดประจำวัน
         </p>
       )}
       {state === 'reopened' && (
@@ -678,7 +678,7 @@ export default function QuickRecordPanel({
             คัดลอกข้อความสรุป
           </button>
           <button type="button" className="primary" onClick={onReconcile}>
-            ตรวจยอด แนบหลักฐาน และปิดวัน
+            ถ่ายรูปและเซ็นยืนยัน
           </button>
         </div>
       </section>

@@ -1,9 +1,9 @@
 import SearchableSelect from './SearchableSelect';
 import { assignedDriver, assignedTeam } from './masterData';
 import { managesBusiness } from './workspaceIdentity';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Data, Master } from './models';
-import type { DailyRow } from './workspaceModels';
+import type { DailyRow, DailySession } from './workspaceModels';
 import { workTimestamp } from './domain';
 import { defaultTripCapacity, deliveredVolume, activeDailyTrips } from './dailyTrips';
 import { useDailyUi } from './useDailyUi';
@@ -17,8 +17,6 @@ import {
   duplicateNextDay,
   duplicatePreview,
   correctDailyTrip,
-  verifyDaily,
-  closeDaily,
   reopenDaily,
   deleteDailyRow,
   dailyRowDeleteBlockers,
@@ -27,7 +25,6 @@ import {
   summarizeDaily,
   rowFingerprint,
 } from './daily';
-import { listUploads } from './uploads';
 import EvidencePanel from './EvidencePanel';
 import DrivePanel from './DrivePanel';
 import { connectionMessage } from './async';
@@ -77,13 +74,33 @@ export default function DailyPanel({
     [minusReason, setMinusReason] = useState(''),
     [copyPreview, setCopyPreview] = useState<ReturnType<typeof duplicatePreview> | null>(null),
     [truckFilter, setTruckFilter] = useState(''),
-    [driverFilter, setDriverFilter] = useState(''),
-    [historyState, setHistoryState] = useState('');
+    [driverFilter, setDriverFilter] = useState('');
   const lock = useRef(false),
     draftId = useRef(crypto.randomUUID());
   const lastTap = useRef({ key: '', at: 0 });
-  const session = dailySessions(data).find((s) => s.id === sessionId(project, date));
-  const rows = session?.body.rows ?? [];
+  const evidenceArea = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (evidenceRow) evidenceArea.current?.scrollIntoView?.({ block: 'start' });
+  }, [evidenceRow]);
+  const stored = dailySessions(data).find((s) => s.id === sessionId(project, date));
+  const session: DailySession = stored ?? {
+    id: sessionId(project, date),
+    projectId: project,
+    name: '',
+    recordType: 'daily',
+    createdAt: '',
+    updatedAt: '',
+    body: {
+      date,
+      version: 1,
+      state: 'open',
+      rows: [],
+      verifications: {},
+      closures: [],
+      reason: '',
+    },
+  };
+  const rows = session.body.rows;
   const draftKey = sessionId(project, date),
     draft = ui.state.drafts[draftKey];
   const editing = rows.find((r) => r.id === draft?.editingId) ?? null;
@@ -230,7 +247,6 @@ export default function DailyPanel({
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!session) return;
     const f = new FormData(event.currentTarget),
       text = (key: string) => String(f.get(key) ?? '').trim();
     const row: DailyRow = {
@@ -242,13 +258,15 @@ export default function DailyPanel({
       soilType: text('soilType'),
       tripCount: Number(text('tripCount')),
       capacity: Number(text('capacity')),
-      reportedTrips: text('reportedTrips') === '' ? null : Number(text('reportedTrips')),
+      reportedTrips: editing?.reportedTrips ?? null,
       notes: text('notes'),
     };
     await run(async () => {
       await onChange((old) =>
         saveDailyRow(
-          old,
+          stored || dailySessions(old).some((s) => s.id === session.id)
+            ? old
+            : createDaily(old, project, date, owner),
           session.id,
           editing ? (editingVersion ?? -1) : session.body.version,
           row,
@@ -312,7 +330,7 @@ export default function DailyPanel({
           เปิดประวัติ
           <SearchableSelect
             aria-label="ประวัติวันทำงาน"
-            value={session?.id ?? ''}
+            value={stored?.id ?? ''}
             onChange={(e) => {
               const s = dailySessions(data).find((s) => s.id === e.target.value);
               if (s) {
@@ -325,236 +343,73 @@ export default function DailyPanel({
           >
             <option value="">เลือกวันทำงานเดิม</option>
             {dailySessions(data)
-              .filter(
-                (s) =>
-                  (!project || s.projectId === project) &&
-                  (!historyState || s.body.state === historyState),
-              )
+              .filter((s) => !project || s.projectId === project)
               .sort((a, b) => b.body.date.localeCompare(a.body.date))
               .map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.body.date} ·{' '}
+                  {s.body.date} · {data.projects.find((p) => p.id === s.projectId)?.name} ·{' '}
                   {s.body.state === 'closed'
                     ? 'ปิดวันแล้ว'
                     : s.body.state === 'reopened'
                       ? 'เปิดใหม่'
-                      : 'เปิดรับรายการ'}
+                      : 'เปิดรับรายการ'}{' '}
+                  · {s.body.rows.reduce((n, r) => n + r.tripCount, 0)} เที่ยว ·{' '}
+                  {volume(s.body.rows)} m³
                 </option>
               ))}
           </SearchableSelect>
         </label>
       </div>
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
-      <details className="panel padded">
-        <summary>รายการวันทำงาน — เปิดรับ / ปิดวัน / ประวัติ</summary>
-        {dailySessions(data)
-          .filter(
-            (s) =>
-              (!project || s.projectId === project) &&
-              (!historyState || s.body.state === historyState),
-          )
-          .sort((a, b) => b.body.date.localeCompare(a.body.date))
-          .map((s) => (
-            <button
-              key={s.id}
-              onClick={() => {
-                ui.update((state) => ({ ...state, project: s.projectId, date: s.body.date }));
-                setEvidenceRow('');
-                setCopyPreview(null);
-              }}
-            >
-              {s.body.date} · {data.projects.find((p) => p.id === s.projectId)?.name} ·{' '}
-              {s.body.state === 'closed' ? 'ปิดวันแล้ว' : 'เปิดรับรายการ'} ·{' '}
-              {s.body.rows.reduce((n, r) => n + r.tripCount, 0)} เที่ยว · {volume(s.body.rows)} m³
-            </button>
-          ))}
-        {!dailySessions(data).length && <p>ยังไม่มีวันทำงาน เลือกโครงการและวันที่เพื่อเริ่มงาน</p>}
-      </details>
-      <label>
-        สถานะประวัติ{' '}
-        <SearchableSelect
-          aria-label="สถานะประวัติวันทำงาน"
-          value={historyState}
-          onChange={(e) => setHistoryState(e.target.value)}
-        >
-          <option value="">ทั้งหมด</option>
-          <option value="open">เปิดรับรายการ</option>
-          <option value="closed">ปิดวันแล้ว</option>
-          <option value="reopened">เปิดใหม่</option>
-        </SearchableSelect>
-      </label>
-      {!session ? (
-        <button
-          className="primary"
-          disabled={busy || !project}
-          onClick={() => void mutate((old) => createDaily(old, project, date, owner))}
-        >
-          สร้างวันทำงาน
-        </button>
+      {!project ? (
+        <p>เลือกโครงการและวันที่ เพื่อดูและยืนยันยอด</p>
       ) : (
         <>
-          <p>
-            สถานะวัน:{' '}
-            {session.body.state === 'closed'
-              ? 'ปิดวันแล้ว'
-              : session.body.state === 'reopened'
-                ? 'เปิดใหม่ — ต้องระบุเหตุผลทุกการแก้ไข'
-                : 'เปิดรับรายการ'}
-          </p>
-          <p>
-            ปริมาตรดินส่งจริงแบบหลวม ใช้ความจุของแต่ละเที่ยว ไม่รวมตัวคูณบวมตัวหรือบดอัด
-            ปริมาตรตามแบบ/บดอัดดูแยกในงานสำรวจ
-          </p>
-          <p role="status">
-            {data.sync?.entries[`workspaces/${session.id}`]?.status === 'synced'
-              ? 'ซิงก์วันทำงานกับ Cloud แล้ว'
-              : data.sync?.entries[`workspaces/${session.id}`]?.status === 'conflict'
-                ? 'วันทำงานขัดแย้ง — ตรวจสอบทั้งสองฉบับที่เมนูซิงก์และสำรองข้อมูล'
-                : 'วันทำงานบันทึกในเครื่อง — รอซิงก์ Cloud'}
-          </p>
+          {session.body.state !== 'open' && (
+            <p>
+              สถานะวัน:{' '}
+              {session.body.state === 'closed'
+                ? 'ปิดวันแล้ว (ข้อมูลเดิม) กดเปิดแก้ไขด้านล่างถ้าต้องแก้'
+                : 'เปิดใหม่ — ต้องระบุเหตุผลทุกการแก้ไข'}
+            </p>
+          )}
+          {stored && (
+            <p role="status">
+              {data.sync?.entries[`workspaces/${session.id}`]?.status === 'synced'
+                ? 'ซิงก์วันทำงานกับ Cloud แล้ว'
+                : data.sync?.entries[`workspaces/${session.id}`]?.status === 'conflict'
+                  ? 'วันทำงานขัดแย้ง — ตรวจสอบทั้งสองฉบับที่เมนูซิงก์และสำรองข้อมูล'
+                  : 'วันทำงานบันทึกในเครื่อง — รอซิงก์ Cloud'}
+            </p>
+          )}
           <p>
             รถ {rows.length} คัน · คนขับ {new Set(rows.map((r) => r.driverId).filter(Boolean)).size}{' '}
             คน · เที่ยวบันทึก {rows.reduce((n, r) => n + r.tripCount, 0)} · ปริมาตร{' '}
-            {volume(rows).toLocaleString('th-TH')} m³
+            {volume(rows).toLocaleString('th-TH')} m³ · ยืนยันแล้ว {verified.length}/{rows.length}{' '}
+            คัน
           </p>
-          <p>
-            ยืนยันแล้ว {verified.reduce((n, r) => n + r.tripCount, 0)} เที่ยว /{' '}
-            {volume(verified).toLocaleString('th-TH')} m³ · รอตรวจ {volume(rows) - volume(verified)}{' '}
-            m³
-          </p>
-          <label>
-            เหตุผลแก้ไข / เปิดวันใหม่
-            <input
-              aria-label="เหตุผลแก้ไข"
-              value={reason}
-              onChange={(e) => ui.update((s) => ({ ...s, reason: e.target.value }))}
-            />
-          </label>
-          <details>
-            <summary>สรุปเที่ยวและปริมาตรตามรถ / คนขับ / แหล่งดิน</summary>
-            {Object.entries(summarizeDaily(session)).map(([key, groups]) => (
-              <div key={key}>
-                <h3>{key === 'byTruck' ? 'รถ' : key === 'byDriver' ? 'คนขับ' : 'แหล่งดิน'}</h3>
-                {groups.map((value) => (
-                  <p key={value.id}>
-                    {name(value.id)} · {value.trips} เที่ยว · {value.volume.toLocaleString('th-TH')}{' '}
-                    m³
-                  </p>
-                ))}
-              </div>
-            ))}
-          </details>
-          <div className="operations-actions">
+          {(editing || session.body.state !== 'open') && (
+            <label>
+              เหตุผลแก้ไข
+              <input
+                aria-label="เหตุผลแก้ไข"
+                value={reason}
+                onChange={(e) => ui.update((s) => ({ ...s, reason: e.target.value }))}
+              />
+            </label>
+          )}
+          {session.body.state === 'closed' && (
             <button
-              disabled={busy}
-              onClick={() => {
-                try {
-                  setCopyPreview(duplicatePreview(data, session.id));
-                  setError('');
-                } catch (e) {
-                  setError(connectionMessage(e));
-                }
-              }}
-            >
-              คัดลอกข้อมูลไปวันถัดไป
-            </button>
-            <button
-              disabled={busy || session.body.state === 'closed'}
-              onClick={() =>
-                void mutate((old) =>
-                  undoDaily(old, session.id, session.body.version, owner, reason),
-                )
-              }
-            >
-              ย้อนการแก้ไขล่าสุด
-            </button>
-            <button
-              disabled={!canVerify || busy || session.body.state === 'closed'}
-              onClick={() =>
-                void run(async () => {
-                  const uploads = await listUploads(owner);
-                  await onChange((old) =>
-                    verifyDaily(
-                      old,
-                      session.id,
-                      session.body.version,
-                      owner,
-                      uploads,
-                      undefined,
-                      reason,
-                    ),
-                  );
-                })
-              }
-            >
-              ยืนยันยอดทั้งวัน
-            </button>
-            <button
-              disabled={!canVerify || busy || session.body.state === 'closed'}
-              onClick={() =>
-                void run(async () => {
-                  const uploads = await listUploads(owner);
-                  await onChange((old) =>
-                    closeDaily(old, session.id, session.body.version, owner, uploads, reason),
-                  );
-                })
-              }
-            >
-              ปิดวันทำงาน
-            </button>
-            <button
-              disabled={!canVerify || busy || session.body.state !== 'closed'}
+              disabled={!canVerify || busy}
               onClick={() =>
                 void mutate((old) =>
                   reopenDaily(old, session.id, session.body.version, owner, reason),
                 )
               }
             >
-              เปิดวันใหม่พร้อมเหตุผล
+              เปิดแก้ไขพร้อมเหตุผล
             </button>
-          </div>
-          {copyPreview && (
-            <section className="panel padded" aria-label="ตัวอย่างคัดลอกวันถัดไป">
-              <h3>ตรวจสอบก่อนคัดลอกไป {copyPreview.targetDate}</h3>
-              <p>
-                คัดลอกรถ {copyPreview.rows.length} คัน เริ่มศูนย์เที่ยว ไม่คัดลอกเที่ยวเดิม ไฟล์แนบ
-                ลายเซ็น หรือสถานะยืนยัน ปรับรถและคนขับได้หลังยืนยัน
-              </p>
-              {copyPreview.rows.map((r) => (
-                <p key={r.id}>
-                  {name(r.truckId)} · {name(r.driverId)} · {name(r.sourceId)} ·{' '}
-                  {r.soilType || 'ไม่ระบุชนิดดิน'} · {r.capacity} m³/เที่ยว
-                </p>
-              ))}
-              {copyPreview.warnings.map((warning) => (
-                <p role="alert" key={warning}>
-                  {warning}
-                </p>
-              ))}
-              <button
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    await onChange((old) =>
-                      duplicateNextDay(
-                        old,
-                        copyPreview.source.id,
-                        owner,
-                        copyPreview.source.body.version,
-                      ),
-                    );
-                    setCopyPreview(null);
-                  })
-                }
-              >
-                ยืนยันคัดลอกวันถัดไป
-              </button>
-              <button disabled={busy} onClick={() => setCopyPreview(null)}>
-                ยกเลิกคัดลอก
-              </button>
-            </section>
           )}
+          <h3 className="daily-step">รถและยอดเที่ยว</h3>
           <div className="operations-filters">
             <label>
               กรองรถ{' '}
@@ -654,17 +509,7 @@ export default function DailyPanel({
                       <SelectAllCheckbox selection={selection} pageIds={shownIds} />
                     </th>
                   )}
-                  {[
-                    'รถ',
-                    'คนขับ',
-                    'ทีม',
-                    'เที่ยวบันทึก',
-                    'เที่ยวรายงาน',
-                    'ผลต่าง',
-                    'm³',
-                    'สถานะ',
-                    'ดำเนินการ',
-                  ].map((h) => (
+                  {['รถ', 'คนขับ', 'ทีม', 'เที่ยว', 'm³', 'สถานะ', 'ดำเนินการ'].map((h) => (
                     <th key={h}>{h}</th>
                   ))}
                 </tr>
@@ -687,8 +532,6 @@ export default function DailyPanel({
                     <td>{name(row.driverId)}</td>
                     <td>{name(row.teamId)}</td>
                     <td>{row.tripCount}</td>
-                    <td>{row.reportedTrips ?? 'ยังไม่กรอก'}</td>
-                    <td>{row.reportedTrips === null ? '—' : row.tripCount - row.reportedTrips}</td>
                     <td>{deliveredVolume(row)}</td>
                     <td data-status={verificationState(session, row)}>
                       {verificationLabels[verificationState(session, row)]}
@@ -723,29 +566,9 @@ export default function DailyPanel({
                           <Trash2 size={15} aria-hidden="true" /> ลบ
                         </button>
                       )}
-                      <button onClick={() => setEvidenceRow(row.id)}>
-                        หลักฐาน {name(row.truckId)}
-                      </button>
-                      <button
-                        disabled={!canVerify || busy || session.body.state === 'closed'}
-                        onClick={() =>
-                          void run(async () => {
-                            const uploads = await listUploads(owner);
-                            await onChange((old) =>
-                              verifyDaily(
-                                old,
-                                session.id,
-                                session.body.version,
-                                owner,
-                                uploads,
-                                row.id,
-                                reason,
-                              ),
-                            );
-                          })
-                        }
-                      >
-                        ยืนยัน {name(row.truckId)}
+                      <button className="primary" onClick={() => setEvidenceRow(row.id)}>
+                        {verificationState(session, row) === 'VERIFIED' ? 'ดูหลักฐาน' : 'ยืนยัน'}{' '}
+                        {name(row.truckId)}
                       </button>
                     </td>
                   </tr>
@@ -817,17 +640,6 @@ export default function DailyPanel({
                       ''
                     }
                     required
-                  />
-                </label>
-                <label>
-                  เที่ยวรายงาน
-                  <input
-                    aria-label="เที่ยวรายงาน"
-                    name="reportedTrips"
-                    type="number"
-                    min={0}
-                    step={1}
-                    defaultValue={draft?.values.reportedTrips ?? editing?.reportedTrips ?? ''}
                   />
                 </label>
                 <label>
@@ -921,6 +733,125 @@ export default function DailyPanel({
                 </ConfirmDialog>
               );
             })()}
+          <h3 className="daily-step">ยืนยันด้วยรูปและลายเซ็น</h3>
+          {!rows.some((r) => r.id === evidenceRow) && (
+            <p>
+              กดปุ่ม “ยืนยัน” ที่แถวรถ ถ่ายรูป ให้คนขับเซ็น แล้วจบ
+              ดูรายงานได้ทันทีโดยไม่ต้องรอยืนยัน
+            </p>
+          )}
+          <div ref={evidenceArea}>
+            {rows.find((r) => r.id === evidenceRow) && (
+              <EvidencePanel
+                key={`${session.id}-${evidenceRow}-${rowFingerprint(
+                  session,
+                  rows.find((r) => r.id === evidenceRow)!,
+                )}`}
+                owner={owner}
+                data={data}
+                session={session}
+                row={rows.find((r) => r.id === evidenceRow)!}
+              />
+            )}
+          </div>
+          <details onToggle={(event) => setDriveVisible(event.currentTarget.open)}>
+            <summary>ส่งรูปขึ้น Google Drive (ทำทีหลังได้) / ดูเอกสาร</summary>
+            {driveVisible && (
+              <DrivePanel
+                owner={owner}
+                projects={data.projects}
+                trips={data.trips}
+                online={online}
+              />
+            )}
+          </details>
+          <h3 className="daily-step">ดูเพิ่มเติม</h3>
+          <div className="operations-actions">
+            <button
+              disabled={busy || session.body.state === 'closed'}
+              onClick={() =>
+                void mutate((old) =>
+                  undoDaily(old, session.id, session.body.version, owner, reason),
+                )
+              }
+            >
+              ย้อนการแก้ไขล่าสุด
+            </button>
+          </div>
+          <div className="operations-actions">
+            <button
+              disabled={busy || !stored}
+              onClick={() => {
+                try {
+                  setCopyPreview(duplicatePreview(data, session.id));
+                  setError('');
+                } catch (e) {
+                  setError(connectionMessage(e));
+                }
+              }}
+            >
+              คัดลอกข้อมูลไปวันถัดไป
+            </button>
+          </div>
+          {copyPreview && (
+            <section className="panel padded" aria-label="ตัวอย่างคัดลอกวันถัดไป">
+              <h3>ตรวจสอบก่อนคัดลอกไป {copyPreview.targetDate}</h3>
+              <p>
+                คัดลอกรถ {copyPreview.rows.length} คัน เริ่มศูนย์เที่ยว ไม่คัดลอกเที่ยวเดิม ไฟล์แนบ
+                ลายเซ็น หรือสถานะยืนยัน ปรับรถและคนขับได้หลังยืนยัน
+              </p>
+              {copyPreview.rows.map((r) => (
+                <p key={r.id}>
+                  {name(r.truckId)} · {name(r.driverId)} · {name(r.sourceId)} ·{' '}
+                  {r.soilType || 'ไม่ระบุชนิดดิน'} · {r.capacity} m³/เที่ยว
+                </p>
+              ))}
+              {copyPreview.warnings.map((warning) => (
+                <p role="alert" key={warning}>
+                  {warning}
+                </p>
+              ))}
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    await onChange((old) =>
+                      duplicateNextDay(
+                        old,
+                        copyPreview.source.id,
+                        owner,
+                        copyPreview.source.body.version,
+                      ),
+                    );
+                    setCopyPreview(null);
+                  })
+                }
+              >
+                ยืนยันคัดลอกวันถัดไป
+              </button>
+              <button disabled={busy} onClick={() => setCopyPreview(null)}>
+                ยกเลิกคัดลอก
+              </button>
+            </section>
+          )}
+          <details>
+            <summary>สรุปเที่ยวและปริมาตรตามรถ / คนขับ / แหล่งดิน</summary>
+            <p>
+              ปริมาตรดินส่งจริงแบบหลวม ใช้ความจุของแต่ละเที่ยว ไม่รวมตัวคูณบวมตัวหรือบดอัด
+              ปริมาตรตามแบบ/บดอัดดูแยกในงานสำรวจ
+            </p>
+            {Object.entries(summarizeDaily(session)).map(([key, groups]) => (
+              <div key={key}>
+                <h3>{key === 'byTruck' ? 'รถ' : key === 'byDriver' ? 'คนขับ' : 'แหล่งดิน'}</h3>
+                {groups.map((value) => (
+                  <p key={value.id}>
+                    {name(value.id)} · {value.trips} เที่ยว · {value.volume.toLocaleString('th-TH')}{' '}
+                    m³
+                  </p>
+                ))}
+              </div>
+            ))}
+          </details>
           <DailyTripCorrections
             onRemove={async (rowId, tripId, version, removeReason) => {
               await onChange((old) =>
@@ -978,15 +909,12 @@ export default function DailyPanel({
             }
           />
           <details>
-            <summary>รายการเที่ยวและประวัติแก้ไข</summary>
-            {rows.flatMap((row) =>
-              activeDailyTrips(row).map((trip) => (
-                <p key={trip.id}>
-                  {name(row.truckId)} · {name(trip.driverId)} · {trip.capacity} m³ ·{' '}
-                  {workTimestamp(trip.recordedAt)} · {trip.id}
-                </p>
-              )),
-            )}
+            <summary>ประวัติการแก้ไขและปิดวัน</summary>
+            {session.body.closures.map((s, i) => (
+              <p key={i}>
+                ปิดวัน {s.at} · {s.trips} เที่ยว · {s.volume} m³ · {s.by}
+              </p>
+            ))}
             {session.body.history?.map((entry) => (
               <p key={entry.id}>
                 {workTimestamp(entry.at)} · {entry.action} · {entry.by} ·{' '}
@@ -994,78 +922,14 @@ export default function DailyPanel({
               </p>
             ))}
           </details>
-          {rows.find((r) => r.id === evidenceRow) && (
-            <EvidencePanel
-              key={`${session.id}-${evidenceRow}-${rowFingerprint(
-                session,
-                rows.find((r) => r.id === evidenceRow)!,
-              )}`}
-              owner={owner}
-              data={data}
-              session={session}
-              row={rows.find((r) => r.id === evidenceRow)!}
-            />
-          )}
-          <details>
-            <summary>ตรวจและแก้ไขรายเที่ยว</summary>
-            <p>เที่ยวเก่าที่แปลงจากยอดรวมมีรหัสใหม่ ณ วันที่แปลง โดยคงความจุเดิมไว้</p>
-            {rows.map((row) =>
-              activeDailyTrips(row).map((trip) => (
-                <form
-                  key={trip.id}
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const capacity = Number(new FormData(event.currentTarget).get('capacity'));
-                    void mutate((old) =>
-                      correctDailyTrip(
-                        old,
-                        session.id,
-                        session.body.version,
-                        row.id,
-                        trip.id,
-                        capacity,
-                        owner,
-                        reason,
-                      ),
-                    );
-                  }}
-                >
-                  <label>
-                    {name(row.truckId)} · {trip.id}
-                    {trip.id.startsWith('legacy-') ? ' · จากยอดรวมเดิม' : ''}
-                    <input
-                      aria-label={`ความจุเที่ยว ${trip.id}`}
-                      name="capacity"
-                      type="number"
-                      min="0.001"
-                      step="any"
-                      required
-                      defaultValue={trip.capacity}
-                    />
-                  </label>
-                  <button disabled={busy || session.body.state === 'closed'}>แก้ไขรายเที่ยว</button>
-                </form>
-              )),
-            )}
-          </details>
-          {!!session.body.closures.length && (
-            <details>
-              <summary>ประวัติปิดวัน {session.body.closures.length} ครั้ง</summary>
-              {session.body.closures.map((s, i) => (
-                <p key={i}>
-                  {s.at} · {s.trips} เที่ยว · {s.volume} m³ · {s.by}
-                </p>
-              ))}
-            </details>
-          )}
         </>
       )}
-      <details onToggle={(event) => setDriveVisible(event.currentTarget.open)}>
-        <summary>อัปโหลดหลักฐาน / ดูเอกสาร Google Drive</summary>
-        {driveVisible && (
-          <DrivePanel owner={owner} projects={data.projects} trips={data.trips} online={online} />
-        )}
-      </details>
+      {(error || notice) && (
+        <div className="daily-message">
+          {error && <p role="alert">{error}</p>}
+          {notice && <p role="status">{notice}</p>}
+        </div>
+      )}
     </section>
   );
 }

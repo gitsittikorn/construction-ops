@@ -3,9 +3,13 @@ import { useRef, useState } from 'react';
 export default function SignaturePad({
   onSave,
   disabled,
+  saveLabel = 'บันทึกลายเซ็น',
+  className,
 }: {
   onSave: (file: File) => Promise<void>;
   disabled: boolean;
+  saveLabel?: string;
+  className?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null),
     drawing = useRef(false),
@@ -101,8 +105,13 @@ export default function SignaturePad({
       >
         ล้างลายเซ็น / ลงใหม่
       </button>
-      <button disabled={disabled || saving} type="button" onClick={() => void save()}>
-        บันทึกลายเซ็น
+      <button
+        className={className}
+        disabled={disabled || saving}
+        type="button"
+        onClick={() => void save()}
+      >
+        {saveLabel}
       </button>
       {error && <p role="alert">{error}</p>}
     </section>

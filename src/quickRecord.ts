@@ -74,7 +74,9 @@ export function recordTrip(data: Data, input: QuickTrip, actor: string): Data {
       previous.sourceId !== values.sourceId ||
       previous.soilType !== values.soilType)
   )
-    throw Error('รถคันนี้มีเที่ยวรูปแบบเดิม เปลี่ยนคนขับหรือแหล่งดินไม่ได้ กรุณาแก้ที่หน้าตรวจยอด');
+    throw Error(
+      'รถคันนี้มีเที่ยวรูปแบบเดิม เปลี่ยนคนขับหรือแหล่งดินไม่ได้ กรุณาแก้ที่หน้ายืนยันยอด',
+    );
   const capacity =
     previous?.capacity ??
     input.capacity ??

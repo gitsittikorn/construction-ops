@@ -3,6 +3,7 @@ import type { Master } from './models';
 import type { DailySession } from './workspaceModels';
 import type { DailyFormDraft } from './dailyDrafts';
 import { activeDailyTrips } from './dailyTrips';
+import { workTimestamp } from './domain';
 import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
@@ -34,6 +35,7 @@ export default function DailyTripCorrections({
   return (
     <details className="panel padded">
       <summary>แก้ไขเที่ยวรายรายการพร้อมเหตุผล</summary>
+      <p>เที่ยวเก่าที่แปลงจากยอดรวมมีรหัสใหม่ ณ วันที่แปลง โดยคงความจุเดิมไว้</p>
       <label>
         เที่ยวที่ต้องแก้ไข
         <SearchableSelect
@@ -64,7 +66,9 @@ export default function DailyTripCorrections({
           {session.body.rows.flatMap((row) =>
             activeDailyTrips(row).map((trip, index) => (
               <option key={trip.id} value={trip.id}>
-                {name(row.truckId)} · เที่ยว {index + 1} · {trip.capacity} m³ · {trip.id}
+                {name(row.truckId)} · เที่ยว {index + 1} · {name(trip.driverId)} · {trip.capacity}{' '}
+                m³ · {workTimestamp(trip.recordedAt)}
+                {trip.id.startsWith('legacy-') ? ' · จากยอดรวมเดิม' : ''}
               </option>
             )),
           )}

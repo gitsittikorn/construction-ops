@@ -34,9 +34,8 @@ test('a picked truck brings its team, +1 counts trips and the team report totals
     await (await import(storage)).persistData('local', priced);
   });
   await page.reload();
-  await openMenu(page, 'ตรวจยอดและปิดวัน');
+  await openMenu(page, 'ยืนยันยอดประจำวัน');
   await page.getByLabel('วันที่ทำงาน', { exact: true }).fill('2026-11-05');
-  await page.getByRole('button', { name: 'สร้างวันทำงาน', exact: true }).click();
   await page.getByLabel('รถทำงาน', { exact: true }).selectOption('truck');
   await expect(page.getByLabel('ทีมทำงาน', { exact: true })).toHaveValue('team');
   await page.getByLabel('เที่ยวบันทึก', { exact: true }).fill('2');

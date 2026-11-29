@@ -1,7 +1,7 @@
 import { openMenu } from './nav';
 import { test, expect, type Page } from '@playwright/test';
 
-const navDaily = (page: Page) => openMenu(page, 'ตรวจยอดและปิดวัน');
+const navDaily = (page: Page) => openMenu(page, 'ยืนยันยอดประจำวัน');
 async function seed(page: Page) {
   await page.goto('/');
   await openMenu(page, 'ภาพรวม');
@@ -25,7 +25,6 @@ async function seed(page: Page) {
   await openMenu(page, 'ภาพรวม');
   await navDaily(page);
   await page.getByLabel('วันที่ทำงาน', { exact: true }).fill('2026-12-31');
-  await page.getByRole('button', { name: 'สร้างวันทำงาน', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'เพิ่มรถในวันทำงาน' })).toBeVisible();
 }
 async function add(page: Page, truck: string, driver: string, count: number) {
@@ -144,7 +143,8 @@ test('P2 unsaved draft and context survive navigation and refresh without creati
   await expect(page.getByLabel('รถทำงาน', { exact: true })).toHaveValue('truck');
   await expect(page.getByLabel('ความจุต่อเที่ยว', { exact: true })).toHaveValue('6');
   await expect(page.getByLabel('หมายเหตุงาน', { exact: true })).toHaveValue('ร่างยังไม่ได้ส่ง');
-  expect((await stored(page)).workspaces[0].body.rows).toHaveLength(0);
+  // A day is created only when a truck is saved, so an unsaved draft leaves no record.
+  expect((await stored(page)).workspaces ?? []).toHaveLength(0);
 });
 
 test('P2 production PWA daily pending transactions and draft survive an offline restart', async ({
@@ -172,7 +172,6 @@ test('P2 production PWA daily pending transactions and draft survive an offline 
   await navDaily(page);
   await context.setOffline(true);
   await page.getByLabel('วันที่ทำงาน', { exact: true }).fill('2026-11-06');
-  await page.getByRole('button', { name: 'สร้างวันทำงาน', exact: true }).click();
   await page.getByLabel('รถทำงาน', { exact: true }).selectOption({ label: 'P2-OFFLINE' });
   await page.getByRole('button', { name: 'บันทึกยอดรถ', exact: true }).click();
   await page.getByRole('button', { name: 'เพิ่มเที่ยว P2-OFFLINE', exact: true }).dblclick();

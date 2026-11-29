@@ -1,7 +1,14 @@
 import { loadData, updateDataAndUploads } from './storage';
 import { readBlobBytes } from './files';
-import { commitWorkspace, dailySessions, evidenceFor, rowFingerprint, updateDaily } from './daily';
-import { companyId, managesBusiness } from './workspaceIdentity';
+import {
+  commitWorkspace,
+  dailySessions,
+  evidenceFor,
+  rowFingerprint,
+  updateDaily,
+  verificationState,
+} from './daily';
+import { actorUid, companyId, managesBusiness } from './workspaceIdentity';
 import { canonical } from './syncModel';
 import type { EvidenceCategory, EvidenceRecord } from './workspaceModels';
 import type { UploadRecord } from './uploads';
@@ -149,6 +156,142 @@ export async function saveEvidence(
         )
       : latest;
     return commitWorkspace(invalidated, record, owner, 'evidence-save');
+  });
+}
+/**
+ * One-step confirmation: a photo and the driver's signature, saved on this device. Nothing waits
+ * for Drive; the originals stay pending until they are uploaded.
+ *
+ * Without files, a manager confirms the proof already saved for the current count. New files always
+ * create a new evidence record, so syncing never has to rewrite proof behind a confirmed day.
+ */
+export async function confirmRow(
+  owner: string,
+  sessionId: string,
+  rowId: string,
+  proof?: { photo: File; signature: File },
+) {
+  const files = proof
+    ? ([
+        ['driver-photo', proof.photo],
+        ['signature', proof.signature],
+      ] as const)
+    : [];
+  if (files.some(([, f]) => !f.type.startsWith('image/') || !f.size || f.size > 100 * 1024 * 1024))
+    throw Error('รูปและลายเซ็นต้องเป็นรูปภาพ ไม่เกิน 100 MB ต่อไฟล์');
+  const verify = managesBusiness(owner);
+  if (!proof && !verify) throw Error('เฉพาะเจ้าของหรือผู้จัดการยืนยันได้');
+  const data = await loadData(owner),
+    session = dailySessions(data).find((s) => s.id === sessionId),
+    row = session?.body.rows.find((r) => r.id === rowId);
+  if (!session || !row || session.body.state === 'closed')
+    throw Error('ไม่พบรายการ หรือวันนี้ปิดแล้ว');
+  if (!row.driverId) throw Error('ใส่คนขับของรถคันนี้ก่อนยืนยัน');
+  const fingerprint = rowFingerprint(session, row),
+    closureGeneration = session.body.closures.length,
+    now = new Date().toISOString(),
+    driverName = data.masters.find((m) => m.id === row.driverId)?.name ?? row.driverId;
+  const hashes = await Promise.all(files.map(([, file]) => sha256(file)));
+  const context = [companyId(owner), sessionId, rowId, fingerprint, closureGeneration, ...hashes];
+  const evidenceId = proof
+    ? `evidence-${await sha256(context.join(':'))}`
+    : (evidenceFor(data, session, row).at(-1)?.id ?? '');
+  const records: UploadRecord[] = await Promise.all(
+    files.map(async ([category, file], index) => ({
+      id: `upload-${await sha256(`${evidenceId}:${category}:${hashes[index]}`)}`,
+      owner,
+      projectId: session.projectId,
+      tripId: '',
+      evidenceId,
+      driverId: row.driverId,
+      truckId: row.truckId,
+      workDate: session.body.date,
+      category,
+      name: file.name,
+      mimeType: file.type,
+      size: file.size,
+      createdAt: now,
+      status: 'pending' as const,
+      driveId: '',
+      folderId: '',
+      error: '',
+      blob: file,
+      driverName,
+      truckName: data.masters.find((m) => m.id === row.truckId)?.name ?? row.truckId,
+    })),
+  );
+  return updateDataAndUploads(owner, records, (latest) => {
+    const current = dailySessions(latest).find((s) => s.id === sessionId),
+      currentRow = current?.body.rows.find((r) => r.id === rowId);
+    if (
+      !current ||
+      !currentRow ||
+      current.body.state === 'closed' ||
+      current.body.closures.length !== closureGeneration ||
+      rowFingerprint(current, currentRow) !== fingerprint
+    )
+      throw Error('ยอดหรือคนขับเปลี่ยนแล้ว กรุณาถ่ายรูปและเซ็นใหม่');
+    let next = latest;
+    if (!proof) {
+      if (verificationState(current, currentRow) === 'VERIFIED') return latest;
+      const saved = latest.workspaces?.find((r) => r.id === evidenceId);
+      if (
+        saved?.recordType !== 'evidence' ||
+        !saved.body.files.some((f) => f.category === 'signature') ||
+        !saved.body.files.some((f) => f.category !== 'signature')
+      )
+        throw Error('ต้องมีรูปและลายเซ็นก่อนยืนยัน');
+    } else if (!latest.workspaces?.some((r) => r.id === evidenceId))
+      next = commitWorkspace(
+        latest,
+        {
+          id: evidenceId,
+          recordType: 'evidence',
+          projectId: current.projectId,
+          name: `หลักฐาน ${current.body.date}`,
+          createdAt: now,
+          updatedAt: now,
+          body: {
+            closureGeneration,
+            signature: {
+              signerId: currentRow.driverId,
+              signerName: driverName,
+              signedAt: now,
+              uploadId: records[1].id,
+            },
+            sessionId,
+            rowId,
+            date: current.body.date,
+            truckId: currentRow.truckId,
+            driverId: currentRow.driverId,
+            fingerprint,
+            files: records.map((r) => ({ uploadId: r.id, category: r.category!, name: r.name })),
+          },
+        },
+        owner,
+        'evidence-save',
+      );
+    if (!verify) return next;
+    return updateDaily(
+      next,
+      current.id,
+      current.body.version,
+      owner,
+      'daily-verify',
+      (s) => {
+        const target = s.body.rows.find((r) => r.id === rowId)!;
+        target.reportedTrips = target.tripCount;
+        s.body.verifications[rowId] = {
+          fingerprint,
+          evidenceId,
+          // No Drive acknowledgement is claimed here; upload status stays on each file.
+          fileIds: [],
+          by: actorUid(owner),
+          at: now,
+        };
+      },
+      'ยืนยันด้วยรูปและลายเซ็น',
+    );
   });
 }
 export function evidenceStatus(files: UploadRecord[], verified: boolean) {

@@ -31,7 +31,7 @@ import {
 } from '../daily';
 import { deliveredVolume } from '../dailyTrips';
 import { gridPoints } from '../surveying';
-import { saveEvidence } from '../evidence';
+import { saveEvidence, confirmRow } from '../evidence';
 import { listUploads, putUpload } from '../uploads';
 import { webcrypto } from 'node:crypto';
 import { File as NodeFile } from 'node:buffer';
@@ -394,6 +394,57 @@ it('syncs a daily session with actual rules and restores proof metadata to a sep
   } finally {
     vi.stubGlobal('indexedDB', originalDatabase);
   }
+});
+it('syncs photo-and-signature confirmations before any upload, including a reconfirmed total', async () => {
+  const owner = session.owner,
+    original = fixture();
+  original.masters.push({ ...truck, id: 'driver', kind: 'driver' });
+  await persistData(owner, original);
+  await updateData(owner, (data) => createDaily(data, 'p', '2026-11-06', owner));
+  const first = dailySessions(await loadData(owner))[0];
+  await updateData(owner, (data) =>
+    saveDailyRow(
+      data,
+      first.id,
+      first.body.version,
+      {
+        id: 'row',
+        truckId: 'truck',
+        driverId: 'driver',
+        teamId: '',
+        sourceId: '',
+        soilType: '',
+        tripCount: 4,
+        capacity: 12,
+        reportedTrips: null,
+        notes: '',
+      },
+      owner,
+    ),
+  );
+  await synchronize(owner, firestoreTransport);
+  const shot = (text: string) =>
+    new NodeFile([text], `${text}.png`, { type: 'image/png' }) as unknown as File;
+  const clean = async () => {
+    await synchronize(owner, firestoreTransport);
+    const entries = Object.values((await loadData(owner)).sync!.entries);
+    expect(entries.every((entry) => entry.status === 'synced' && !entry.error)).toBe(true);
+  };
+  await confirmRow(owner, first.id, 'row', { photo: shot('photo'), signature: shot('sign') });
+  await clean();
+  // Replacing proof on a confirmed row, and confirming again after the count changes.
+  await confirmRow(owner, first.id, 'row', { photo: shot('photo2'), signature: shot('sign2') });
+  await clean();
+  await updateData(owner, (data) => {
+    const s = dailySessions(data)[0];
+    return saveDailyRow(data, s.id, s.body.version, { ...s.body.rows[0], tripCount: 5 }, owner);
+  });
+  await confirmRow(owner, first.id, 'row', { photo: shot('photo3'), signature: shot('sign3') });
+  await clean();
+  const cloud = (await getDoc(doc(session.db!, 'users', owner, 'workspaces', first.id))).data()!;
+  expect(cloud.payload.body.verifications.row.fileIds).toEqual([]);
+  expect(cloud.payload.body.rows[0].reportedTrips).toBe(5);
+  expect((await listUploads(owner)).every((file) => file.status === 'pending')).toBe(true);
 });
 it('uses the real adapter and rules for upload, verified restore, incremental edits and tombstones', async () => {
   const owner = session.owner,

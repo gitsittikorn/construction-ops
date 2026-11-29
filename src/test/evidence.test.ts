@@ -1,6 +1,7 @@
 import { webcrypto } from 'node:crypto';
 import { File as NodeFile } from 'node:buffer';
-import { saveEvidence, evidenceStatus, storageWarning } from '../evidence';
+import { saveEvidence, evidenceStatus, storageWarning, confirmRow } from '../evidence';
+import { cacheOwner } from '../workspaceIdentity';
 import { createDaily, dailySessions, saveDailyRow } from '../daily';
 import { fixture, project, truck } from './syncFixtures';
 import {
@@ -18,9 +19,8 @@ import { validateWorkspace } from '../workspaceValidation';
 
 beforeEach(() => vi.stubGlobal('crypto', webcrypto));
 afterEach(() => vi.unstubAllGlobals());
-async function setup() {
-  const owner = crypto.randomUUID(),
-    driver = { ...truck, id: 'driver', kind: 'driver' as const };
+async function setup(owner: string = crypto.randomUUID()) {
+  const driver = { ...truck, id: 'driver', kind: 'driver' as const };
   await persistData(owner, { ...fixture(), masters: [truck, driver] });
   await updateData(owner, (data) => createDaily(data, project.id, '2026-11-06', owner));
   const s = dailySessions(await loadData(owner))[0];
@@ -267,4 +267,69 @@ it('rejects invalid proof generations and protects already verified proof from o
   ).rejects.toThrow('ผู้จัดการ');
   expect(await loadData(owner)).toEqual(data);
   expect(await listUploads(owner)).toHaveLength(1);
+});
+
+const shot = (text: string) =>
+  new NodeFile([text], `${text}.png`, { type: 'image/png' }) as unknown as File;
+const proof = () => ({ photo: shot('photo'), signature: shot('signature') });
+const day = async (owner: string) => dailySessions(await loadData(owner))[0];
+
+it('confirms with one photo and a signature without waiting for any upload', async () => {
+  const { owner, id } = await setup();
+  await confirmRow(owner, id, 'row', proof());
+  const session = await day(owner);
+  expect(verificationState(session, session.body.rows[0])).toBe('VERIFIED');
+  expect(session.body.verifications.row.fileIds).toEqual([]);
+  expect(session.body.state).toBe('open');
+  expect((await listUploads(owner)).map((f) => f.status)).toEqual(['pending', 'pending']);
+  const record = (await loadData(owner)).workspaces!.find((r) => r.recordType === 'evidence')!;
+  expect(() => validateWorkspace(record)).not.toThrow();
+  expect(() => validateWorkspace(session)).not.toThrow();
+});
+
+it('asks again after the count changes and keeps the earlier proof', async () => {
+  const { owner, id } = await setup();
+  await confirmRow(owner, id, 'row', proof());
+  await updateData(owner, (data) => {
+    const s = dailySessions(data)[0];
+    return saveDailyRow(data, id, s.body.version, { ...s.body.rows[0], tripCount: 4 }, owner);
+  });
+  let session = await day(owner);
+  expect(verificationState(session, session.body.rows[0])).toBe('MISMATCHED');
+  await confirmRow(owner, id, 'row', proof());
+  session = await day(owner);
+  expect(verificationState(session, session.body.rows[0])).toBe('VERIFIED');
+  expect(session.body.rows[0].reportedTrips).toBe(4);
+  expect(
+    (await loadData(owner)).workspaces!.filter((r) => r.recordType === 'evidence'),
+  ).toHaveLength(2);
+});
+
+it('rejects a non-image, a missing row and a row without a driver, saving nothing', async () => {
+  const { owner, id } = await setup();
+  const pdf = new NodeFile(['x'], 'a.pdf', { type: 'application/pdf' }) as unknown as File;
+  await expect(confirmRow(owner, id, 'row', { ...proof(), photo: pdf })).rejects.toThrow('รูปภาพ');
+  await expect(confirmRow(owner, id, 'missing', proof())).rejects.toThrow('ไม่พบรายการ');
+  await expect(confirmRow(owner, id, 'row')).rejects.toThrow('รูปและลายเซ็น');
+  await updateData(owner, (data) => {
+    const s = dailySessions(data)[0];
+    return saveDailyRow(data, id, s.body.version, { ...s.body.rows[0], driverId: '' }, owner);
+  });
+  await expect(confirmRow(owner, id, 'row', proof())).rejects.toThrow('คนขับ');
+  expect(await listUploads(owner)).toEqual([]);
+});
+
+it('lets an operator collect proof but only a manager confirm it', async () => {
+  const company = crypto.randomUUID();
+  const operator = cacheOwner({ actorUid: 'worker', companyId: company, role: 'operator' });
+  const { id } = await setup(operator);
+  await confirmRow(operator, id, 'row', proof());
+  let session = await day(operator);
+  expect(session.body.verifications).toEqual({});
+  await expect(confirmRow(operator, id, 'row')).rejects.toThrow('ผู้จัดการ');
+  const manager = cacheOwner({ actorUid: 'boss', companyId: company, role: 'manager' });
+  await persistData(manager, await loadData(operator));
+  await confirmRow(manager, id, 'row');
+  session = await day(manager);
+  expect(verificationState(session, session.body.rows[0])).toBe('VERIFIED');
 });

@@ -1,13 +1,14 @@
-import SearchableSelect from './SearchableSelect';
 import { useEffect, useRef, useState } from 'react';
 import type { Data } from './models';
-import type { DailySession, DailyRow, EvidenceCategory } from './workspaceModels';
+import type { DailySession, DailyRow } from './workspaceModels';
 import { evidenceFor, verificationState, dailyRowVolume } from './daily';
-import { saveEvidence, evidenceStatus, storageWarning } from './evidence';
+import { managesBusiness } from './workspaceIdentity';
+import { confirmRow, storageWarning } from './evidence';
 import { listUploads, type UploadRecord } from './uploads';
+import { workTimestamp } from './domain';
 import SignaturePad from './SignaturePad';
+import CameraCapture from './CameraCapture';
 import { connectionMessage } from './async';
-import { evidenceLabels } from './workspaceLabels';
 import { readCachedOriginal } from './documentCache';
 
 function Preview({ file, name }: { file: Blob; name: string }) {
@@ -31,8 +32,8 @@ export default function EvidencePanel({
   row: DailyRow;
 }) {
   const lock = useRef(false);
-  const [selected, setSelected] = useState<File[]>([]),
-    [category, setCategory] = useState<EvidenceCategory>('driver-photo'),
+  const [photo, setPhoto] = useState<File | null>(null),
+    [redo, setRedo] = useState(false),
     [uploads, setUploads] = useState<UploadRecord[]>([]),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -83,18 +84,26 @@ export default function EvidencePanel({
           .map((f) => uploads.find((u) => u.id === f.uploadId))
           .filter((u): u is UploadRecord => !!u)
       : [];
-  async function save(files: File[], role = category) {
+  const verified = verificationState(session, row) === 'VERIFIED';
+  const canVerify = managesBusiness(owner);
+  const closed = session.body.state === 'closed';
+  const saved = files.some((f) => f.category === 'signature') && files.length > 1;
+  const driver = data.masters.find((m) => m.id === row.driverId)?.name;
+  const truck = data.masters.find((m) => m.id === row.truckId)?.name;
+  const capturing = !!row.driverId && !closed && ((!verified && !saved) || redo);
+  async function confirm(proof?: { photo: File; signature: File }) {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
     setError('');
+    setNotice('');
     try {
-      await saveEvidence(owner, session.id, row.id, role, files);
-      setSelected([]);
-      setNotice('เก็บต้นฉบับไว้ในเครื่องแล้ว ใช้ส่วน Google Drive ด้านล่างเพื่ออัปโหลด');
+      await confirmRow(owner, session.id, row.id, proof);
+      setPhoto(null);
+      setRedo(false);
+      setNotice(canVerify ? 'ยืนยันเรียบร้อย' : 'บันทึกรูปและลายเซ็นแล้ว รอผู้จัดการยืนยัน');
     } catch (e) {
       setError(connectionMessage(e));
-      throw e;
     } finally {
       lock.current = false;
       setBusy(false);
@@ -102,96 +111,57 @@ export default function EvidencePanel({
   }
   return (
     <section className="panel padded content-stack" aria-label="หลักฐานประจำรถ">
-      <h2>หลักฐานคนขับและใบเที่ยว</h2>
+      <h2>ยืนยันงาน {truck}</h2>
       <p>
-        สถานะหลักฐาน:{' '}
-        {evidenceLabels[evidenceStatus(files, verificationState(session, row) === 'VERIFIED')]}
+        {driver ?? 'ยังไม่ระบุคนขับ'} · {session.body.date} · {row.tripCount} เที่ยว ·{' '}
+        {dailyRowVolume(row)} m³
       </p>
-      <p>หลักฐานผูกกับวันที่ รถ คนขับ และยอดปัจจุบัน การแก้ยอดต้องเก็บหลักฐานชุดใหม่</p>
-      <p>
-        ข้อมูลก่อนลงลายเซ็น: {data.masters.find((m) => m.id === row.driverId)?.name ?? row.driverId}{' '}
-        ·{data.masters.find((m) => m.id === row.truckId)?.name} · {session.body.date} ·
-        {row.tripCount} เที่ยว · {dailyRowVolume(row)} m³
-      </p>
-      <ul aria-label="รายการตรวจหลักฐาน">
-        {(['driver-photo', 'trip-slip', 'signature'] as const).map((role) => {
-          const selected = files.filter((f) => f.category === role);
-          return (
-            <li key={role}>
-              {role === 'driver-photo' ? 'รูปคนขับ' : role === 'trip-slip' ? 'ใบเที่ยว' : 'ลายเซ็น'}
-              :{' '}
-              {!selected.length
-                ? 'ยังไม่มี'
-                : selected.every((f) => f.status === 'synced' && f.driveId)
-                  ? 'ตรวจการอัปโหลด Cloud แล้ว'
-                  : 'บันทึกในเครื่อง รออัปโหลด'}
-            </li>
-          );
-        })}
-      </ul>
+      {verified && <p role="status">✓ รถคันนี้ยืนยันแล้ว</p>}
       {warning && <p role="alert">{warning}</p>}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      <label>
-        ประเภทภาพ
-        <SearchableSelect
-          aria-label="ประเภทภาพหลักฐาน"
-          disabled={busy || session.body.state === 'closed'}
-          value={category}
-          onChange={(e) => {
-            setCategory(e.target.value as EvidenceCategory);
-            setSelected([]);
-          }}
-        >
-          <option value="driver-photo">รูปคนขับ</option>
-          <option value="trip-slip">ภาพใบเที่ยว</option>
-        </SearchableSelect>
-      </label>
-      <label>
-        ถ่ายภาพ / เลือกภาพ
-        <input
-          key={category}
-          aria-label="ภาพหลักฐาน"
-          type="file"
-          accept="image/*"
-          capture={category === 'driver-photo' ? 'user' : 'environment'}
-          multiple={category === 'trip-slip'}
-          disabled={busy || session.body.state === 'closed'}
-          onChange={(e) => setSelected(Array.from(e.target.files ?? []))}
-        />
-      </label>
-      <label>
-        เลือกจากแกลเลอรี
-        <input
-          aria-label="เลือกหลักฐานจากแกลเลอรี"
-          type="file"
-          accept="image/*"
-          multiple={category === 'trip-slip'}
-          disabled={busy || session.body.state === 'closed'}
-          onChange={(e) => setSelected(Array.from(e.target.files ?? []))}
-        />
-      </label>
-      {selected.map((file, i) => (
-        <div key={`${file.name}-${i}`}>
-          <Preview file={file} name={file.name} />
-          <button onClick={() => setSelected((files) => files.filter((_, index) => index !== i))}>
-            เอาภาพ {file.name} ออกก่อนบันทึก
-          </button>
-        </div>
-      ))}
-      <button
-        disabled={busy || !selected.length || session.body.state === 'closed'}
-        onClick={() => void save(selected).catch(() => {})}
-      >
-        บันทึกภาพต้นฉบับ
-      </button>
-      <SignaturePad
-        disabled={busy || session.body.state === 'closed'}
-        onSave={(file) => save([file], 'signature')}
-      />
+      {!row.driverId && <p role="alert">กดแก้ไขที่แถวรถ แล้วเลือกคนขับก่อน</p>}
+      {!verified && saved && canVerify && !closed && (
+        <button className="primary" disabled={busy} onClick={() => void confirm()}>
+          ยืนยันจากรูปและลายเซ็นที่บันทึกไว้
+        </button>
+      )}
+      {(verified || saved) && !redo && !closed && (
+        <button className="secondary" onClick={() => setRedo(true)}>
+          ถ่ายรูปและเซ็นใหม่
+        </button>
+      )}
+      {capturing && (
+        <>
+          <h3>1. ถ่ายรูป</h3>
+          <CameraCapture disabled={busy} onCapture={setPhoto} />
+          <label>
+            หรือเลือกรูปจากเครื่อง
+            <input
+              aria-label="เลือกหลักฐานจากแกลเลอรี"
+              type="file"
+              accept="image/*"
+              disabled={busy}
+              onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
+            />
+          </label>
+          {photo && <Preview file={photo} name={photo.name} />}
+          <h3>2. ให้คนขับเซ็น แล้วกดยืนยัน</h3>
+          <SignaturePad
+            className="primary"
+            saveLabel={canVerify ? 'ยืนยันงาน' : 'บันทึกรูปและลายเซ็น'}
+            disabled={busy}
+            onSave={async (signature) => {
+              if (!photo) throw Error('ถ่ายรูปหรือเลือกรูปก่อนยืนยัน');
+              await confirm({ photo, signature });
+            }}
+          />
+        </>
+      )}
       {current?.recordType === 'evidence' && current.body.signature && (
         <p>
-          ผู้ลงลายเซ็น: {current.body.signature.signerName} · {current.body.signature.signedAt}
+          ผู้ลงลายเซ็น: {current.body.signature.signerName} ·{' '}
+          {workTimestamp(current.body.signature.signedAt)}
         </p>
       )}
       {files.map((f) => (
@@ -202,10 +172,10 @@ export default function EvidencePanel({
           <p>
             {f.name} ·{' '}
             {f.status === 'synced'
-              ? 'อัปโหลดแล้ว — ยังไม่ใช่การตรวจยอด'
+              ? 'อัปโหลดแล้ว'
               : f.status === 'error'
                 ? f.error
-                : 'อยู่ในคิวอัปโหลด'}{' '}
+                : 'อยู่ในเครื่อง รอส่งขึ้น Drive'}{' '}
             {f.status === 'synced' && (
               <a
                 href={`https://drive.google.com/file/d/${encodeURIComponent(f.driveId)}/view`}

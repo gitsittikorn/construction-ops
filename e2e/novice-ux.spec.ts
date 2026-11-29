@@ -39,7 +39,9 @@ for (const viewport of [
     await expect(summary).toContainText('80');
     await expect(summary).toContainText('1,200');
     await expect(summary.locator('article').last()).toContainText('0');
-    await expect(page.getByRole('cell', { name: 'ยอดไม่ตรงกัน', exact: true })).toHaveCount(1);
+    await expect(
+      page.getByRole('cell', { name: 'ยอดเปลี่ยน ต้องยืนยันใหม่', exact: true }),
+    ).toHaveCount(1);
     const reportTable = page.getByRole('region', {
       name: 'ตารางรายงาน เลื่อนดูคอลัมน์เพิ่มเติม',
       exact: true,
@@ -93,7 +95,7 @@ for (const viewport of [
     await page.getByRole('button', { name: 'ล้างตัวกรองรายงาน', exact: true }).click();
     await page.getByLabel('โครงการรายงาน', { exact: true }).selectOption(demoId);
     const labels = [
-      'ตรวจยอดและปิดวัน',
+      'ยืนยันยอดประจำวัน',
       'ประวัติแบบเดิม',
       'โครงการ',
       'ข้อมูลพื้นฐาน',

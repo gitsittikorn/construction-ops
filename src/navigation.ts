@@ -10,7 +10,7 @@ export const mainMenu = [
 export const extraPages = ['overview', 'finance', 'survey'] as const;
 export const pageTitles: Record<string, string> = {
   record: 'บันทึกเที่ยวดิน',
-  daily: 'ตรวจยอดและปิดวัน',
+  daily: 'ยืนยันยอดประจำวัน',
   trips: 'ประวัติแบบเดิม',
   projects: 'โครงการ',
   masters: 'ข้อมูลพื้นฐาน',
@@ -24,7 +24,7 @@ export const pageTitles: Record<string, string> = {
 /** Sub page labels shown under the open main menu. */
 export const subTitles: Record<string, string> = {
   record: 'บันทึกเที่ยว',
-  daily: 'ตรวจยอดและปิดวัน',
+  daily: 'ยืนยันยอดประจำวัน',
   trips: 'ประวัติแบบเดิม',
   settings: 'ทั่วไปและบัญชี',
   sync: 'ซิงก์และสำรองข้อมูล',

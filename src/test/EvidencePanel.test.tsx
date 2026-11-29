@@ -37,7 +37,7 @@ it('shows an IndexedDB read failure and keeps contextual evidence controls avail
   render(<EvidencePanel owner="local" data={data} session={session} row={session.body.rows[0]} />);
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('IndexedDB unavailable'));
   expect(screen.getByLabelText('เลือกหลักฐานจากแกลเลอรี')).toBeEnabled();
-  expect(screen.getByRole('list', { name: 'รายการตรวจหลักฐาน' })).toHaveTextContent(
-    'รูปคนขับ: ยังไม่มี',
-  );
+  expect(screen.getByRole('button', { name: 'เปิดกล้องถ่ายภาพ' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'ยืนยันงาน' })).toBeEnabled();
+  expect(screen.queryByText('✓ รถคันนี้ยืนยันแล้ว')).not.toBeInTheDocument();
 });

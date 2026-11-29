@@ -46,16 +46,14 @@ async function seed(page: Page) {
   await openMenu(page, 'ภาพรวม');
 }
 async function createRow(page: Page) {
-  await openMenu(page, 'ตรวจยอดและปิดวัน');
-  await page.getByRole('button', { name: 'สร้างวันทำงาน', exact: true }).click();
+  await openMenu(page, 'ยืนยันยอดประจำวัน');
   await page.getByLabel('รถทำงาน', { exact: true }).selectOption('truck');
   await page.getByLabel('คนขับทำงาน', { exact: true }).selectOption('driver');
   await page.getByLabel('ทีมทำงาน', { exact: true }).selectOption('team');
   await page.getByLabel('แหล่งดินทำงาน', { exact: true }).selectOption('source');
   await page.getByLabel('เที่ยวบันทึก', { exact: true }).fill('3');
-  await page.getByLabel('เที่ยวรายงาน', { exact: true }).fill('3');
   await page.getByRole('button', { name: 'บันทึกยอดรถ', exact: true }).click();
-  await expect(page.getByRole('cell', { name: /^ยอดตรงกัน รอผู้จัดการยืนยัน/ })).toBeVisible();
+  await expect(page.getByRole('cell', { name: /^รอยืนยัน/ })).toBeVisible();
 }
 
 test('P2: Bangkok midnight, multiple trucks, per-trip correction and preserved capacity snapshots', async ({
@@ -88,7 +86,7 @@ test('P2: Bangkok midnight, multiple trucks, per-trip correction and preserved c
   await page.getByRole('button', { name: 'บันทึกยอดรถ', exact: true }).click();
   await page.getByRole('button', { name: 'เพิ่มเที่ยว 00123', exact: true }).click();
   await expect(page.getByText(/เที่ยวบันทึก 6 · ปริมาตร 91 m³/)).toBeVisible();
-  await page.getByText('ตรวจและแก้ไขรายเที่ยว', { exact: true }).click();
+  await page.getByText('แก้ไขเที่ยวรายรายการพร้อมเหตุผล', { exact: true }).click();
   const tripId = await page.evaluate(async () => {
     const path = '/src/storage.ts';
     const data = await (await import(path)).loadData('local');
@@ -96,24 +94,17 @@ test('P2: Bangkok midnight, multiple trucks, per-trip correction and preserved c
       .find((s: any) => s.recordType === 'daily')
       .body.rows.find((r: any) => r.truckId === 'truck').transactions[0].id;
   });
-  const input = page.getByLabel(`ความจุเที่ยว ${tripId}`, { exact: true });
-  await input.fill('10');
-  await input
-    .locator('xpath=ancestor::form')
-    .getByRole('button', { name: 'แก้ไขรายเที่ยว', exact: true })
-    .click();
-  await expect(page.locator('section[aria-label="งานรายวัน"]').getByRole('alert')).toContainText(
-    'เหตุผล',
-  );
-  await page.getByLabel('เหตุผลแก้ไข', { exact: true }).fill('ตรวจความจุจริง');
-  await input
-    .locator('xpath=ancestor::form')
-    .getByRole('button', { name: 'แก้ไขรายเที่ยว', exact: true })
-    .click();
+  await page.getByLabel('เที่ยวที่ต้องแก้ไข', { exact: true }).selectOption(tripId);
+  await page.getByLabel('ความจุเที่ยวที่แก้ไข', { exact: true }).fill('10');
+  // Without a reason the correction is not submitted.
+  await page.getByRole('button', { name: 'บันทึกแก้ไขเที่ยว', exact: true }).click();
+  await expect(page.getByText(/เที่ยวบันทึก 6 · ปริมาตร 91 m³/)).toBeVisible();
+  await page.getByLabel('เหตุผลแก้ไขเที่ยว', { exact: true }).fill('ตรวจความจุจริง');
+  await page.getByRole('button', { name: 'บันทึกแก้ไขเที่ยว', exact: true }).click();
   await expect(page.getByText(/เที่ยวบันทึก 6 · ปริมาตร 89 m³/)).toBeVisible();
   await page.reload();
   await openMenu(page, 'ภาพรวม');
-  await openMenu(page, 'ตรวจยอดและปิดวัน');
+  await openMenu(page, 'ยืนยันยอดประจำวัน');
   await expect(page.getByText(/เที่ยวบันทึก 6 · ปริมาตร 89 m³/)).toBeVisible();
 });
 
@@ -131,7 +122,7 @@ for (const viewport of [
     await createRow(page);
     await context.setOffline(true);
     await page.getByRole('button', { name: 'เพิ่มเที่ยว 00123', exact: true }).dblclick();
-    await expect(page.getByRole('cell', { name: /^ยอดไม่ตรงกัน/ })).toBeVisible();
+    await expect(page.getByRole('cell', { name: /^รอยืนยัน/ })).toBeVisible();
     const state = await page.evaluate(async () => {
       const path = '/src/storage.ts';
       const data = await (await import(path)).loadData('local');
@@ -211,7 +202,41 @@ test('P2: daily outbox retains failed synchronization and retries idempotently w
   expect(result.error).toContain('synthetic connection interrupted');
 });
 
-test('tablet evidence capture and signature survive refresh; simulated upload acknowledgements enable explicit verify/close/reopen', async ({
+const evidencePng = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==',
+  'base64',
+);
+const confirmedCell = (page: Page) => page.getByRole('cell', { name: /^ยืนยันแล้ว/ });
+async function choosePhoto(page: Page, name: string) {
+  await page.getByLabel('เลือกหลักฐานจากแกลเลอรี', { exact: true }).setInputFiles({
+    name,
+    mimeType: 'image/png',
+    buffer: Buffer.concat([evidencePng, Buffer.from(name)]),
+  });
+}
+async function draw(page: Page) {
+  const canvas = page.getByLabel('พื้นที่ลงลายเซ็น', { exact: true });
+  await canvas.scrollIntoViewIfNeeded();
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + 20, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 80, box.y + 50, { steps: 5 });
+  await page.mouse.up();
+}
+const confirmButton = (page: Page) => page.getByRole('button', { name: 'ยืนยันงาน', exact: true });
+async function confirm(page: Page, name: string) {
+  await choosePhoto(page, name);
+  await draw(page);
+  await confirmButton(page).click();
+  await expect(confirmedCell(page)).toBeVisible();
+}
+const stored = (page: Page) =>
+  page.evaluate(async () => {
+    const path = '/src/storage.ts';
+    return (await import(path)).loadData('local');
+  });
+
+test('one photo and a touch signature confirm a truck without any upload or day closing', async ({
   page,
   context,
 }) => {
@@ -219,34 +244,9 @@ test('tablet evidence capture and signature survive refresh; simulated upload ac
   await seed(page);
   await createRow(page);
   await page.getByRole('button', { name: 'ยืนยัน 00123', exact: true }).click();
-  await expect(page.locator('section[aria-label="งานรายวัน"]').getByRole('alert')).toContainText(
-    'หลักฐาน',
-  );
-  await page.getByRole('button', { name: 'หลักฐาน 00123', exact: true }).click();
-  const png = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==',
-    'base64',
-  );
-  await page
-    .getByLabel('เลือกหลักฐานจากแกลเลอรี', { exact: true })
-    .setInputFiles({ name: 'driver.png', mimeType: 'image/png', buffer: png });
-  await page.getByRole('button', { name: 'บันทึกภาพต้นฉบับ', exact: true }).click();
-  await expect(page.getByText('driver.png · อยู่ในคิวอัปโหลด', { exact: true })).toBeVisible();
-  await page.getByLabel('ประเภทภาพหลักฐาน', { exact: true }).selectOption('trip-slip');
-  await page.getByLabel('เลือกหลักฐานจากแกลเลอรี', { exact: true }).setInputFiles([
-    { name: 'slip-1.png', mimeType: 'image/png', buffer: png },
-    {
-      name: 'slip-2.png',
-      mimeType: 'image/png',
-      buffer: Buffer.concat([png, Buffer.from('second original')]),
-    },
-  ]);
-  await page.getByRole('button', { name: 'บันทึกภาพต้นฉบับ', exact: true }).click();
-  await expect(page.getByText('slip-1.png · อยู่ในคิวอัปโหลด', { exact: true })).toBeVisible();
-  await expect(page.getByText('slip-2.png · อยู่ในคิวอัปโหลด', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'บันทึกลายเซ็น', exact: true })).toBeEnabled();
+  await choosePhoto(page, 'driver.png');
   const canvas = page.getByLabel('พื้นที่ลงลายเซ็น', { exact: true });
-  await canvas.click({ trial: true });
+  await canvas.scrollIntoViewIfNeeded();
   const bounds = (await canvas.boundingBox())!,
     x = bounds.x + 40,
     y = bounds.y + 50;
@@ -267,234 +267,60 @@ test('tablet evidence capture and signature survive refresh; simulated upload ac
   }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await cdp.detach();
-  await page.getByRole('button', { name: 'บันทึกลายเซ็น', exact: true }).click();
-  await expect(page.getByText(/^สถานะหลักฐาน: พร้อมอัปโหลด/)).toBeVisible();
+  await confirmButton(page).click();
+  await expect(confirmedCell(page)).toBeVisible();
   await page.reload();
   await openMenu(page, 'ภาพรวม');
-  await openMenu(page, 'ตรวจยอดและปิดวัน');
-  await page.getByRole('button', { name: 'หลักฐาน 00123', exact: true }).click();
-  await expect(page.getByText(/^สถานะหลักฐาน: พร้อมอัปโหลด/)).toBeVisible();
-  // Controlled external acknowledgement fixture; this is NOT a real Drive upload.
-  await page.evaluate(async () => {
-    const path = '/src/uploads.ts',
-      module = await import(path);
-    for (const record of await module.listUploads('local'))
-      await module.putUpload({
-        ...record,
-        status: 'synced',
-        driveId: `test-${record.id}`,
-        folderId: 'test-private-folder',
-      });
-  });
-  await page.getByRole('button', { name: 'ยืนยันยอดทั้งวัน', exact: true }).click();
-  await expect(page.getByRole('cell', { name: /^ตรวจสอบยืนยันแล้ว/ })).toBeVisible();
-  await page.getByRole('button', { name: 'ปิดวันทำงาน', exact: true }).click();
-  await expect(page.getByText('สถานะวัน: ปิดวันแล้ว', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'เพิ่มเที่ยว 00123', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'เปิดวันใหม่พร้อมเหตุผล', exact: true }).click();
-  await expect(page.locator('section[aria-label="งานรายวัน"]').getByRole('alert')).toContainText(
-    'เหตุผล',
-  );
-  await page.getByLabel('เหตุผลแก้ไข', { exact: true }).fill('แก้หลักฐานจากหน้างาน');
-  await page.getByRole('button', { name: 'เปิดวันใหม่พร้อมเหตุผล', exact: true }).click();
-  await expect(page.getByRole('cell', { name: /^เปิดวันเพื่อแก้ไข/ })).toBeVisible();
-  const stored = await page.evaluate(async () => {
-    const path = '/src/storage.ts';
-    return (await import(path)).loadData('local');
-  });
-  expect(stored.workspaces.find((r: any) => r.recordType === 'daily').body.closures[0].volume).toBe(
-    36,
-  );
-  expect(stored.audit.some((a: any) => a.action === 'daily-reopen')).toBe(true);
-  // Reopening starts a new proof generation. Historical evidence stays immutable.
-  await expect(page.getByText(/^สถานะหลักฐาน: หลักฐานยังไม่ครบ/)).toBeVisible();
-  await page.getByLabel('ประเภทภาพหลักฐาน', { exact: true }).selectOption('driver-photo');
-  await page
-    .getByLabel('เลือกหลักฐานจากแกลเลอรี', { exact: true })
-    .setInputFiles({ name: 'driver-reopened.png', mimeType: 'image/png', buffer: png });
-  await page.getByRole('button', { name: 'บันทึกภาพต้นฉบับ', exact: true }).click();
+  await openMenu(page, 'ยืนยันยอดประจำวัน');
+  await expect(confirmedCell(page)).toBeVisible();
+  await page.getByRole('button', { name: 'ดูหลักฐาน 00123', exact: true }).click();
   await expect(
-    page.getByText('driver-reopened.png · อยู่ในคิวอัปโหลด', { exact: true }),
+    page.getByRole('img', { name: 'ภาพที่บันทึก driver.png', exact: true }),
   ).toBeVisible();
-  await page.getByLabel('ประเภทภาพหลักฐาน', { exact: true }).selectOption('trip-slip');
-  await page
-    .getByLabel('เลือกหลักฐานจากแกลเลอรี', { exact: true })
-    .setInputFiles({ name: 'slip-reopened.png', mimeType: 'image/png', buffer: png });
-  await page.getByRole('button', { name: 'บันทึกภาพต้นฉบับ', exact: true }).click();
-  await expect(
-    page.getByText('slip-reopened.png · อยู่ในคิวอัปโหลด', { exact: true }),
-  ).toBeVisible();
-  await canvas.scrollIntoViewIfNeeded();
-  const freshBounds = (await canvas.boundingBox())!;
-  await page.mouse.move(freshBounds.x + 30, freshBounds.y + 30);
-  await page.mouse.down();
-  await page.mouse.move(freshBounds.x + 130, freshBounds.y + 65, { steps: 6 });
-  await page.mouse.up();
-  await page.getByRole('button', { name: 'บันทึกลายเซ็น', exact: true }).click();
-  await expect(page.getByText(/^สถานะหลักฐาน: พร้อมอัปโหลด/)).toBeVisible();
-  await page.evaluate(async () => {
-    const path = '/src/uploads.ts',
-      module = await import(path);
-    for (const record of await module.listUploads('local'))
-      await module.putUpload({
-        ...record,
-        status: 'synced',
-        driveId: `test-${record.id}`,
-        folderId: 'test-private-folder',
-      });
-  });
-  // A new explicit verification preserves both closure snapshots.
-  await page.getByRole('button', { name: 'ปิดวันทำงาน', exact: true }).click();
-  await expect(page.locator('section[aria-label="งานรายวัน"]').getByRole('alert')).toContainText(
-    'ยืนยัน',
-  );
-  await page.getByRole('button', { name: 'ยืนยันยอดทั้งวัน', exact: true }).click();
-  await expect(page.getByRole('cell', { name: /^ตรวจสอบยืนยันแล้ว/ })).toBeVisible();
-  await page.getByRole('button', { name: 'ปิดวันทำงาน', exact: true }).click();
-  await expect(page.getByText('สถานะวัน: ปิดวันแล้ว', { exact: true })).toBeVisible();
-  await page.reload();
-  await openMenu(page, 'ภาพรวม');
-  const closed = await page.evaluate(async () => {
-    const path = '/src/storage.ts';
-    return (await (await import(path)).loadData('local')).workspaces.find(
-      (r: any) => r.recordType === 'daily',
-    );
-  });
-  expect(closed.body.state).toBe('closed');
-  expect(closed.body.closures).toHaveLength(2);
-  expect(closed.body.closures[0]).toEqual(
-    stored.workspaces.find((r: any) => r.recordType === 'daily').body.closures[0],
-  );
-  expect(closed.body.closures[1]).toMatchObject({ trips: 3, volume: 36 });
+  await expect(page.getByText('driver.png · อยู่ในเครื่อง รอส่งขึ้น Drive')).toBeVisible();
+  const data = await stored(page);
+  const day = data.workspaces.find((r: any) => r.recordType === 'daily');
+  expect(day.body.state).toBe('open');
+  expect(day.body.closures).toHaveLength(0);
+  expect(day.body.verifications[day.body.rows[0].id].fileIds).toEqual([]);
 });
 
-const evidencePng = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==',
-  'base64',
-);
-async function photo(page: Page, role: string, name: string, suffix = '') {
-  await page.getByLabel('ประเภทภาพหลักฐาน', { exact: true }).selectOption(role);
-  await page.getByLabel('เลือกหลักฐานจากแกลเลอรี', { exact: true }).setInputFiles({
-    name,
-    mimeType: 'image/png',
-    buffer: Buffer.concat([evidencePng, Buffer.from(suffix)]),
-  });
-  await page.getByRole('button', { name: 'บันทึกภาพต้นฉบับ', exact: true }).click();
-  await expect(page.getByText(`${name} · อยู่ในคิวอัปโหลด`, { exact: true })).toBeVisible();
-}
-async function sign(page: Page) {
-  const canvas = page.getByLabel('พื้นที่ลงลายเซ็น', { exact: true });
-  await canvas.scrollIntoViewIfNeeded();
-  const box = (await canvas.boundingBox())!;
-  await page.mouse.move(box.x + 20, box.y + 20);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 80, box.y + 50, { steps: 5 });
-  await page.mouse.up();
-  await page.getByRole('button', { name: 'บันทึกลายเซ็น', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'บันทึกลายเซ็น', exact: true })).toBeEnabled();
-  await expect(page.getByText(/^ผู้ลงลายเซ็น: สมชาย/)).toBeVisible();
-}
-async function acknowledgeEvidence(page: Page) {
-  // This fixture simulates Drive acknowledgement only; it never calls a real service.
-  await page.evaluate(async () => {
-    const path = '/src/uploads.ts',
-      module = await import(path);
-    for (const record of await module.listUploads('local'))
-      await module.putUpload({
-        ...record,
-        status: 'synced',
-        driveId: `synthetic-${record.id}`,
-        folderId: 'synthetic-private',
-      });
-  });
-}
-test('P3: reject blank/cleared signatures, replace proof, invalidate/reconfirm totals and copy no evidence', async ({
+test('P3: reject missing photo or signature, replace proof, reconfirm changed totals and copy no evidence', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 800, height: 1280 });
   await seed(page);
   await createRow(page);
-  await page.getByRole('button', { name: 'ปิดวันทำงาน', exact: true }).click();
-  await expect(page.locator('section[aria-label="งานรายวัน"]').getByRole('alert')).toContainText(
-    'ยืนยัน',
-  );
-  await page.getByRole('button', { name: 'หลักฐาน 00123', exact: true }).click();
+  await page.getByRole('button', { name: 'ยืนยัน 00123', exact: true }).click();
   const evidence = page.getByRole('region', { name: 'หลักฐานประจำรถ', exact: true });
-  await page.getByRole('button', { name: 'บันทึกลายเซ็น', exact: true }).click();
+  await confirmButton(page).click();
   await expect(evidence.getByRole('alert')).toContainText('ลงลายเซ็น');
-  await photo(page, 'driver-photo', 'driver-proof.png');
-  await photo(page, 'trip-slip', 'slip-proof.png');
-  await sign(page);
+  await draw(page);
+  await confirmButton(page).click();
+  await expect(evidence.getByRole('alert').first()).toContainText('ถ่ายรูป');
   await page.getByRole('button', { name: 'ล้างลายเซ็น / ลงใหม่', exact: true }).click();
-  await page.getByRole('button', { name: 'บันทึกลายเซ็น', exact: true }).click();
-  await expect(evidence.getByRole('alert')).toContainText('ลงลายเซ็น');
-  await sign(page);
-  await acknowledgeEvidence(page);
-  await page.getByRole('button', { name: 'ยืนยัน 00123', exact: true }).click();
-  await expect(page.getByRole('cell', { name: /^ตรวจสอบยืนยันแล้ว/ })).toBeVisible();
-  await photo(page, 'driver-photo', 'replacement-proof.png', 'changed');
-  await expect(page.getByRole('cell', { name: /^ยอดตรงกัน รอผู้จัดการยืนยัน/ })).toBeVisible();
-  await acknowledgeEvidence(page);
-  await page.getByRole('button', { name: 'ยืนยัน 00123', exact: true }).click();
-  await expect(page.getByRole('cell', { name: /^ตรวจสอบยืนยันแล้ว/ })).toBeVisible();
+  await confirm(page, 'first-proof.png');
+  await page.getByRole('button', { name: 'ถ่ายรูปและเซ็นใหม่', exact: true }).click();
+  await confirm(page, 'replacement-proof.png');
+  await expect(
+    page.getByRole('img', { name: 'ภาพที่บันทึก replacement-proof.png', exact: true }),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'เพิ่มเที่ยว 00123', exact: true }).click();
-  await expect(page.getByRole('cell', { name: /^ยอดไม่ตรงกัน/ })).toBeVisible();
-  await page.getByRole('button', { name: 'แก้ไข 00123', exact: true }).click();
-  await page.getByLabel('เที่ยวรายงาน', { exact: true }).fill('4');
-  await page.getByLabel('เหตุผลแก้ไข', { exact: true }).fill('ตรวจยอดตามใบเที่ยวใหม่');
-  await page.getByRole('button', { name: 'บันทึกยอดรถ', exact: true }).click();
-  await expect(page.getByRole('cell', { name: /^ยอดตรงกัน รอผู้จัดการยืนยัน/ })).toBeVisible();
-  await expect(page.getByText(/^สถานะหลักฐาน: หลักฐานยังไม่ครบ/)).toBeVisible();
-  await photo(page, 'driver-photo', 'updated-driver.png');
-  await photo(page, 'trip-slip', 'updated-slip.png');
-  await sign(page);
-  await acknowledgeEvidence(page);
-  await page.getByRole('button', { name: 'ยืนยัน 00123', exact: true }).click();
-  await expect(page.getByRole('cell', { name: /^ตรวจสอบยืนยันแล้ว/ })).toBeVisible();
-  await page.getByRole('button', { name: 'ปิดวันทำงาน', exact: true }).dblclick();
-  await expect(page.getByText('สถานะวัน: ปิดวันแล้ว', { exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: /^ยอดเปลี่ยน ต้องยืนยันใหม่/ })).toBeVisible();
+  await confirm(page, 'updated-proof.png');
   await page.getByRole('button', { name: 'คัดลอกข้อมูลไปวันถัดไป', exact: true }).click();
   await page.getByRole('button', { name: 'ยืนยันคัดลอกวันถัดไป', exact: true }).click();
   await expect(page.getByRole('region', { name: 'ตัวอย่างคัดลอกวันถัดไป' })).toHaveCount(0);
-  const result = await page.evaluate(async () => {
-    const path = '/src/storage.ts';
-    const data = await (await import(path)).loadData('local');
-    const source = data.workspaces.find(
-      (s: any) => s.recordType === 'daily' && s.body.state === 'closed',
-    );
-    const next = data.workspaces.find((s: any) => s.recordType === 'daily' && s.id !== source.id);
-    const proof = data.workspaces.find(
-      (s: any) =>
-        s.recordType === 'evidence' &&
-        s.body.sessionId === source.id &&
-        s.body.fingerprint === source.body.verifications[source.body.rows[0].id].fingerprint,
-    );
-    return {
-      closures: source.body.closures.length,
-      trips: source.body.closures[0].trips,
-      volume: source.body.closures[0].volume,
-      nextTrips: next.body.rows[0].tripCount,
-      nextEvidence: data.workspaces.filter(
-        (s: any) => s.recordType === 'evidence' && s.body.sessionId === next.id,
-      ).length,
-      proof,
-    };
-  });
-  expect(result).toMatchObject({
-    closures: 1,
-    trips: 4,
-    volume: 48,
-    nextTrips: 0,
-    nextEvidence: 0,
-  });
-  expect(result.proof).toMatchObject({
-    projectId: 'p',
-    body: {
-      driverId: 'driver',
-      truckId: 'truck',
-      signature: { signerId: 'driver', signerName: 'สมชาย' },
-    },
-  });
+  const data = await stored(page);
+  const days = data.workspaces.filter((r: any) => r.recordType === 'daily');
+  const source = days.find((d: any) => Object.keys(d.body.verifications).length);
+  const next = days.find((d: any) => d.id !== source.id);
+  expect(next.body.rows[0].tripCount).toBe(0);
+  expect(next.body.verifications).toEqual({});
+  const proofs = data.workspaces.filter((r: any) => r.recordType === 'evidence');
+  expect(proofs).toHaveLength(3);
+  expect(proofs.every((p: any) => p.body.sessionId === source.id)).toBe(true);
+  expect(proofs.every((p: any) => p.body.signature.signerName === 'สมชาย')).toBe(true);
 });
 
 test('P3: content deduplication and interrupted upload preserve original bytes until simulated metadata retry succeeds', async ({
@@ -502,8 +328,20 @@ test('P3: content deduplication and interrupted upload preserve original bytes u
 }) => {
   await seed(page);
   await createRow(page);
-  await page.getByRole('button', { name: 'หลักฐาน 00123', exact: true }).click();
-  await photo(page, 'driver-photo', 'retry-proof.png');
+  await page.evaluate(
+    async (bytes) => {
+      const evidencePath = '/src/evidence.ts',
+        storagePath = '/src/storage.ts';
+      const data = await (await import(storagePath)).loadData('local'),
+        session = data.workspaces.find((s: any) => s.recordType === 'daily');
+      await (
+        await import(evidencePath)
+      ).saveEvidence('local', session.id, session.body.rows[0].id, 'driver-photo', [
+        new File([new Uint8Array(bytes)], 'retry-proof.png', { type: 'image/png' }),
+      ]);
+    },
+    [...evidencePng],
+  );
   const result = await page.evaluate(async () => {
     const uploadsPath = '/src/uploads.ts',
       evidencePath = '/src/evidence.ts',
@@ -696,8 +534,7 @@ test('P2/P3: production daily trips and original evidence survive a genuinely of
   });
   await page.reload();
   await openMenu(page, 'ภาพรวม');
-  await openMenu(page, 'ตรวจยอดและปิดวัน');
-  await page.getByRole('button', { name: 'สร้างวันทำงาน', exact: true }).click();
+  await openMenu(page, 'ยืนยันยอดประจำวัน');
   await page.getByLabel('รถทำงาน', { exact: true }).selectOption('truck');
   await page.getByLabel('คนขับทำงาน', { exact: true }).selectOption('driver');
   await page.getByRole('button', { name: 'บันทึกยอดรถ', exact: true }).click();
@@ -705,22 +542,15 @@ test('P2/P3: production daily trips and original evidence survive a genuinely of
   await context.setOffline(true);
   await page.getByRole('button', { name: 'เพิ่มเที่ยว 00123', exact: true }).click();
   await expect(page.getByText(/เที่ยวบันทึก 1 · ปริมาตร 12 m³/)).toBeVisible();
-  await page.getByRole('button', { name: 'หลักฐาน 00123', exact: true }).click();
-  await photo(page, 'driver-photo', 'offline-driver.png');
-  await photo(page, 'trip-slip', 'offline-slip.png');
-  await sign(page);
-  await expect(page.getByText(/^สถานะหลักฐาน: พร้อมอัปโหลด/)).toBeVisible();
+  await page.getByRole('button', { name: 'ยืนยัน 00123', exact: true }).click();
+  await confirm(page, 'offline-driver.png');
   await page.reload();
   await openMenu(page, 'ภาพรวม');
-  await openMenu(page, 'ตรวจยอดและปิดวัน');
+  await openMenu(page, 'ยืนยันยอดประจำวัน');
   await expect(page.getByText(/เที่ยวบันทึก 1 · ปริมาตร 12 m³/)).toBeVisible();
-  await page.getByRole('button', { name: 'หลักฐาน 00123', exact: true }).click();
-  await expect(page.getByText(/^สถานะหลักฐาน: พร้อมอัปโหลด/)).toBeVisible();
+  await page.getByRole('button', { name: 'ดูหลักฐาน 00123', exact: true }).click();
   await expect(
     page.getByRole('img', { name: 'ภาพที่บันทึก offline-driver.png', exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('img', { name: 'ภาพที่บันทึก offline-slip.png', exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole('img', { name: 'ภาพที่บันทึก signature.png', exact: true }),
@@ -736,14 +566,26 @@ test('P6: mixed capacity reconciliation preserves mismatches in the UI, CSV and 
   await page.getByRole('button', { name: 'แก้ไข 00123', exact: true }).click();
   await page.getByLabel('ความจุต่อเที่ยว', { exact: true }).fill('20');
   await page.getByLabel('เที่ยวบันทึก', { exact: true }).fill('4');
-  await page.getByLabel('เที่ยวรายงาน', { exact: true }).fill('5');
   await page.getByRole('button', { name: 'บันทึกยอดรถ', exact: true }).click();
-  await expect(page.locator('section[aria-label="งานรายวัน"]').getByRole('alert')).toContainText(
-    'เหตุผล',
-  );
-  await page.getByLabel('เหตุผลแก้ไข', { exact: true }).fill('ตรวจยอดตามใบเที่ยวใหม่');
-  await page.getByRole('button', { name: 'บันทึกยอดรถ', exact: true }).click();
-  await expect(page.getByRole('cell', { name: /^ยอดไม่ตรงกัน/ })).toBeVisible();
+  await expect(page.getByText(/เที่ยวบันทึก 4 · ปริมาตร/)).toBeVisible();
+  await page.evaluate(async () => {
+    const storagePath = '/src/storage.ts',
+      dailyPath = '/src/daily.ts';
+    const daily = await import(dailyPath);
+    await (
+      await import(storagePath)
+    ).updateData('local', (data: any) => {
+      const s = daily.dailySessions(data)[0];
+      return daily.saveDailyRow(
+        data,
+        s.id,
+        s.body.version,
+        { ...s.body.rows[0], reportedTrips: 5 },
+        'local',
+        'ตรวจยอดตามใบเที่ยวใหม่',
+      );
+    });
+  });
   await openMenu(page, 'รายงาน');
   await page.getByLabel('รูปแบบรายงาน', { exact: true }).selectOption('verification');
   const row = page.locator('section[aria-label="รายงานธุรกิจ"] tbody tr');
@@ -1039,7 +881,7 @@ test('preferred project persists without replacing an existing daily draft; dupl
     .toBe('p2');
   await page.reload();
   await openMenu(page, 'ภาพรวม');
-  await openMenu(page, 'ตรวจยอดและปิดวัน');
+  await openMenu(page, 'ยืนยันยอดประจำวัน');
   await expect(page.getByLabel('โครงการทำงาน', { exact: true })).toHaveValue('p2');
   await page.getByLabel('โครงการทำงาน', { exact: true }).selectOption('p');
   await openMenu(page, 'ประวัติแบบเดิม');
@@ -1051,7 +893,7 @@ test('preferred project persists without replacing an existing daily draft; dupl
   await expect(duplicates.getByRole('status')).toContainText('ยืนยันว่าเป็นคนละเที่ยว');
   await page.reload();
   await openMenu(page, 'ภาพรวม');
-  await openMenu(page, 'ตรวจยอดและปิดวัน');
+  await openMenu(page, 'ยืนยันยอดประจำวัน');
   await expect(page.getByLabel('โครงการทำงาน', { exact: true })).toHaveValue('p');
   await openMenu(page, 'ประวัติแบบเดิม');
   await page.getByLabel('มุมมองเที่ยวรถ', { exact: true }).selectOption('duplicates');

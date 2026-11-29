@@ -114,7 +114,7 @@ for (const viewport of [
 
     await page.getByRole('button', { name: 'บันทึก 1 เที่ยว 80-0001', exact: true }).click();
     await expect(page.getByLabel('เที่ยวทั้งหมดของวัน')).toHaveText('1');
-    await openMenu(page, 'ตรวจยอดและปิดวัน');
+    await openMenu(page, 'ยืนยันยอดประจำวัน');
     await page.getByRole('button', { name: 'ลดเที่ยว 80-0001', exact: true }).click();
     const minus = page.getByRole('alertdialog');
     await expect(minus.getByRole('textbox')).toHaveValue('บันทึกเกิน');

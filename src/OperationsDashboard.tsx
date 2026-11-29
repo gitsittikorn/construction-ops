@@ -73,7 +73,7 @@ export default function OperationsDashboard({
         ไฟล์
       </p>
       {error && <p role="alert">{error}</p>}
-      <button onClick={onDaily}>เปิดงานรายวัน → หลักฐาน → ตรวจยอด → ปิดวัน</button>
+      <button onClick={onDaily}>ยืนยันยอดด้วยรูปและลายเซ็น</button>
     </section>
   );
 }

@@ -24,21 +24,18 @@ for (const viewport of [
     ).toHaveCount(0);
     await nav.getByRole('button', { name: 'การตั้งค่า', exact: true }).click();
     await expect(page.getByRole('region', { name: 'สมาชิกบริษัท', exact: true })).toHaveCount(0);
-    await openMenu(page, 'ตรวจยอดและปิดวัน');
-    await page.getByRole('button', { name: 'สร้างวันทำงาน', exact: true }).click();
+    await openMenu(page, 'ยืนยันยอดประจำวัน');
     await page.getByLabel('รถทำงาน', { exact: true }).selectOption('truck');
     await page.getByLabel('คนขับทำงาน', { exact: true }).selectOption('driver');
     await page.getByLabel('เที่ยวบันทึก', { exact: true }).fill('2');
-    await page.getByLabel('เที่ยวรายงาน', { exact: true }).fill('2');
     await page.getByRole('button', { name: 'บันทึกยอดรถ', exact: true }).click();
-    await expect(page.getByRole('cell', { name: /^ยอดตรงกัน รอผู้จัดการยืนยัน/ })).toBeVisible();
+    await expect(page.getByRole('cell', { name: /^รอยืนยัน/ })).toBeVisible();
+    // An operator can collect the photo and signature but never confirm.
+    await page.getByRole('button', { name: 'ยืนยัน 00123', exact: true }).click();
     await expect(
-      page.getByRole('button', { name: 'ยืนยันยอดทั้งวัน', exact: true }),
-    ).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'ปิดวันทำงาน', exact: true })).toBeDisabled();
-    await expect(
-      page.getByRole('button', { name: 'เปิดวันใหม่พร้อมเหตุผล', exact: true }),
-    ).toBeDisabled();
+      page.getByRole('button', { name: 'บันทึกรูปและลายเซ็น', exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'ยืนยันงาน', exact: true })).toHaveCount(0);
     await openMenu(page, 'ประวัติแบบเดิม');
     await page.getByLabel('วันที่เที่ยวรถ', { exact: true }).fill('2026-11-06');
     await page.getByRole('button', { name: 'แก้ไข เที่ยวรถ 10:00', exact: true }).click();
@@ -63,7 +60,7 @@ for (const viewport of [
     await openMenu(page, 'ภาพรวม');
     await expandExtra(page);
     await expect(nav.getByRole('button', { name: 'การเงินโครงการ', exact: true })).toHaveCount(0);
-    await openMenu(page, 'ตรวจยอดและปิดวัน');
-    await expect(page.getByRole('cell', { name: /^ยอดตรงกัน รอผู้จัดการยืนยัน/ })).toBeVisible();
+    await openMenu(page, 'ยืนยันยอดประจำวัน');
+    await expect(page.getByRole('cell', { name: /^รอยืนยัน/ })).toBeVisible();
     await expect(page.getByText(/เที่ยวบันทึก 2/).first()).toBeVisible();
   });
