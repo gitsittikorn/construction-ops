@@ -346,6 +346,37 @@ Final full cloud command above, exit **0**: 330 frontend (57 files), 15 backend,
 
 Next: pull the delivered commits in VS Code, refresh the app, open the overview DEMO action and review Reports/Finance/Survey; set the DEMO project to draft through Projects when desired. Preserve this implementation. The separate real Google Sheets account error still needs the actual visible error and page origin; no actual account OAuth/Drive/Sheets retest was performed in this UX task. Earlier Phase 1/4/8 real-service/manual acceptance remains open and physical Android remains deferred. No usage limit was reported.
 
+## VS Code extension setup checkpoint — 2026-12-08 (Asia/Bangkok)
+
+User confirmed the request concerns VS Code. Baseline/latest commit `760d818`;
+this is editor configuration work, with no roadmap phase completion or new commit.
+VS Code 1.147.0 already had Material Icon Theme 5.41.0, ESLint 3.0.34,
+Prettier 12.4.0, Error Lens 3.30.0 and Playwright 1.1.19. Installed and verified
+EditorConfig 0.18.2 through the official VS Code CLI. Changed only
+`.vscode/extensions.json` and `.vscode/settings.json` for the editor: recommend
+EditorConfig, activate `material-icon-theme` instead of the workspace's Seti
+override, and use short parent-folder labels on editor tabs. Existing Prettier
+and ESLint save configuration remains in place. The open VS Code UI was not
+visually inspected; the user can run `Developer: Reload Window` if needed.
+
+Verification: installed-extension listing PASS; `node --test
+scripts/editor-config.test.mjs` exit **0**, 4/4 success/error tooling checks;
+`npm.cmd run check` exit **1** at Firestore emulator startup, missing Java
+(`spawn java ENOENT`, ENV-006). Before failure: format PASS, lint PASS (65
+warnings, zero errors), tooling 4/4, typecheck PASS, frontend 506/506 and backend
+20/20 PASS. Rules/integration, build, smoke and E2E were NOT RUN by this gate.
+Real services and physical devices NOT VERIFIED; physical Android remains deferred.
+
+Pre-existing changes in `e2e/daily-workflow.spec.ts`, application panels/domain/
+report code and tests were preserved; additional changes in
+`src/test/App.pageOwnership.test.tsx` and `src/test/teamReport.test.ts` appeared
+during the session and were also left untouched. This task also updates this
+checkpoint and `docs/BUG_TRACKER.md`. No application/credential/browser-storage
+change, commit, push or deployment was performed. Next: user reviews file icons
+and tabs in VS Code; configure Java and rerun the full gate when resuming
+application work. `npm.cmd run clean` exit **0** removed only generated
+`test-results` and `tsconfig.tsbuildinfo`; `git diff --check` exit **0**.
+
 ## Daily page cleanup and camera capture checkpoint — 2026-11-29
 
 Branch feat/operation-first-ui, baseline 644ef39, changes not committed. UX-012 in BUG_TRACKER.md records scope and gate results. Next: user reviews the page and tries a real camera; commit and deploy only when authorized.
