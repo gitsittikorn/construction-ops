@@ -102,6 +102,30 @@ it('keeps an unexpired Drive connection when returning to the upload page', asyn
   await screen.findByRole('button', { name: 'ต่ออายุสิทธิ์ Drive' });
   expect(requestDriveToken).toHaveBeenCalledOnce();
 });
+it('adopts the session saved by the login auto-sync after the page opened', async () => {
+  render(<DrivePanel owner={mocks.owner} projects={[project]} trips={[]} online />);
+  await screen.findByRole('dialog', { name: 'เชื่อมต่อ Google Drive ก่อนใช้งาน' });
+  act(() =>
+    saveDriveSession(mocks.owner, { token: 'auto-token', expiresAt: Date.now() + 3600000 }),
+  );
+  expect(
+    screen.queryByRole('dialog', { name: 'เชื่อมต่อ Google Drive ก่อนใช้งาน' }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByText('เชื่อมต่อแล้ว')).toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'ต่ออายุสิทธิ์ Drive' })).toBeEnabled(),
+  );
+  expect(requestDriveToken).not.toHaveBeenCalled();
+});
+it('does not adopt an expired session saved after the page opened', async () => {
+  render(<DrivePanel owner={mocks.owner} projects={[project]} trips={[]} online />);
+  await screen.findByRole('dialog', { name: 'เชื่อมต่อ Google Drive ก่อนใช้งาน' });
+  act(() => saveDriveSession(mocks.owner, { token: 'late-token', expiresAt: Date.now() - 1 }));
+  expect(
+    screen.getByRole('dialog', { name: 'เชื่อมต่อ Google Drive ก่อนใช้งาน' }),
+  ).toBeInTheDocument();
+  expect(screen.getByText('พร้อมตั้งค่าการเชื่อมต่อ')).toBeInTheDocument();
+});
 it('syncs existing folder names and exposes a direct project link without uploading again', async () => {
   await putFolders(mocks.owner, {
     rootId: 'root',

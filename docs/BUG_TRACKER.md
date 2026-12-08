@@ -1,5 +1,9 @@
 # Bug tracker
 
+## UX-014 (Medium, fixed) - 2026-12-09: Drive page demanded a manual connect the login sync had already done
+
+Found while answering why the login sync reports ซิงก์สำเร็จ yet การตั้งค่า → ซิงก์และสำรองข้อมูล still asks to connect first. The login-time auto-sync (`a6ee6d7`) saves its Drive session after authorizing, but DrivePanel read the session only at mount, with no listener for later saves. Opening the sync page around login — or hiding the sync modal mid-run and navigating there — left the page on "เชื่อมต่อ Google Drive ก่อนใช้งาน" even after the sync succeeded, and it stayed that way until a manual connect. Most visible in the current frontend-only configuration (Drive backend disabled in `.env.local` since 08/12/2569), where no silent renewal exists; with the backend enabled the panel already renews on its own. Reproduced in isolation before the fix: panel mounted without a session, a later `saveDriveSession` left the dialog open. Fix: `saveDriveSession` dispatches `construction-drive-session-changed`, and an open DrivePanel adopts a valid session for the same owner and Firebase identity — expired sessions are ignored and the panel's own connect/renew paths (guarded by the upload lock) are unchanged. Regression: src/test/DrivePanel.test.tsx (adoption closes the dialog without a new OAuth; an expired late session is not adopted). Gate: see the progress entry of 2026-12-09. Separately noted for the user: a Google access token lives under an hour and the session is tab-scoped by design, so after expiry a manual connect is still expected until the backend is re-enabled.
+
 ## ENV-006 (Medium tooling, OPEN) - 2026-12-08: Firestore emulator cannot find Java
 
 During the VS Code extension setup, `npm.cmd run check` on Windows exited **1** at

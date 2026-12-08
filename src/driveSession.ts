@@ -52,6 +52,13 @@ export function saveDriveSession(owner: string, session: DriveSession) {
   } catch {
     // Fall back to memory when browser storage is unavailable.
   }
+  // Panels already open (for example the Drive page mounted during the
+  // login-time auto-sync) learn about the new connection from this event.
+  try {
+    window.dispatchEvent(new Event('construction-drive-session-changed'));
+  } catch {
+    // Notification is best-effort; a remount still reads the session.
+  }
 }
 export function clearDriveSession(owner: string) {
   sessions.delete(owner);

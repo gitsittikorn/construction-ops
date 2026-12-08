@@ -181,6 +181,20 @@ export default function DrivePanel({
       void refresh().catch(reportError);
     };
     window.addEventListener('construction-uploads-changed', onUploads);
+    // The login-time auto-sync can save its Drive session after this panel has
+    // mounted. Adopt that connection instead of asking for a connect that has
+    // already happened; the panel's own connect/renew paths are guarded by
+    // lock.current and always hold credentials here.
+    const onDriveSession = () => {
+      if (!alive.current || lock.current || credentials.current) return;
+      const session = getDriveSession(owner);
+      if (!session || !workspaceMatches(owner, getSessionIdentity()?.uid)) return;
+      credentials.current = session;
+      setConnectionPrompt(null);
+      setConnected(true);
+      setNotice('เชื่อม Google Drive แล้วจากการซิงก์หลังล็อกอิน');
+    };
+    window.addEventListener('construction-drive-session-changed', onDriveSession);
     if (driveConfigured)
       void loadGoogleIdentity()
         .then(() => {
@@ -192,6 +206,7 @@ export default function DrivePanel({
     return () => {
       alive.current = false;
       window.removeEventListener('construction-uploads-changed', onUploads);
+      window.removeEventListener('construction-drive-session-changed', onDriveSession);
     };
   }, [owner]);
   useEffect(() => {
