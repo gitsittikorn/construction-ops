@@ -922,6 +922,24 @@ footer {
   background: #102e2466;
   backdrop-filter: blur(3px);
 }
+.drive-sync-dialog {
+  border: 0;
+}
+.drive-sync-dialog::backdrop {
+  background: #102e2466;
+  backdrop-filter: blur(3px);
+}
+.drive-sync-dialog h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dialog-success {
+  color: #244d3c;
+}
+.dialog-error {
+  color: #a15b49;
+}
 .modal {
   background: #fff;
   width: min(680px, 100%);

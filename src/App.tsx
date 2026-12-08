@@ -38,6 +38,8 @@ import {
 import { loadData, updateData, subscribeDataChanges } from './storage';
 import { loadDailyUi, saveDailyUi } from './dailyDrafts';
 import { configured, observeAuth, login, logout } from './firebase';
+import { autoSyncDriveOnLogin, type DriveAutoSyncOutcome } from './driveAutoSync';
+import DriveSyncDialog from './DriveSyncDialog';
 import { synchronize, resolveConflict } from './cloudSync';
 import { canonical, integrityIssues, payloadOf } from './syncModel';
 import type { DeletableType } from './deletion';
@@ -156,6 +158,9 @@ export default function App({
   const [demoBusy, setDemoBusy] = useState(false);
   const [truckTypeFilter, setTruckTypeFilter] = useState('');
   const [projectStatus, setProjectStatus] = useState('');
+  const [driveSyncOutcome, setDriveSyncOutcome] = useState<DriveAutoSyncOutcome | null>(null),
+    [driveSyncRunning, setDriveSyncRunning] = useState(false),
+    [driveSyncHidden, setDriveSyncHidden] = useState(false);
   const current = useRef(data),
     writeLock = useRef(false),
     syncLock = useRef(false),
@@ -199,6 +204,42 @@ export default function App({
       }),
     [],
   );
+  // Silent Drive connection and queue drain once per login, before the user
+  // starts working. The modal reports success/failure; it never blocks the app.
+  const driveSyncedFor = useRef(''),
+    offlineLogin = useRef(false);
+  useEffect(() => {
+    if (!configured || !ready || !owner || owner === 'local') return;
+    if (driveSyncedFor.current === owner && !(offlineLogin.current && online)) return;
+    driveSyncedFor.current = owner;
+    offlineLogin.current = false;
+    setDriveSyncOutcome(null);
+    setDriveSyncHidden(false);
+    setDriveSyncRunning(true);
+    void autoSyncDriveOnLogin(
+      owner,
+      (id) => current.current.projects.find((project) => project.id === id)?.name ?? '',
+      online,
+    )
+      .then((result) => {
+        if (!alive.current) return;
+        offlineLogin.current = result.message.startsWith('ออฟไลน์');
+        setDriveSyncOutcome(result);
+        setDriveSyncRunning(false);
+      })
+      .catch((e: Error) => {
+        if (!alive.current) return;
+        setDriveSyncOutcome({
+          status: 'failure',
+          connected: false,
+          uploaded: 0,
+          failed: 0,
+          pending: 0,
+          message: `ซิงก์ Google Drive ไม่สำเร็จ: ${e.message}`,
+        });
+        setDriveSyncRunning(false);
+      });
+  }, [owner, ready, online]);
   useEffect(() => {
     let active = true;
     const reload = () => {
@@ -1885,6 +1926,23 @@ export default function App({
           onCancel={() => setDeleting(null)}
         />
       )}
+      {owner !== 'local' &&
+        owner &&
+        (driveSyncRunning
+          ? !driveSyncHidden
+          : driveSyncOutcome && driveSyncOutcome.status !== 'skipped') && (
+          <DriveSyncDialog
+            outcome={driveSyncOutcome}
+            running={driveSyncRunning}
+            onClose={() => {
+              if (driveSyncRunning) setDriveSyncHidden(true);
+              else {
+                setDriveSyncOutcome(null);
+                setDriveSyncHidden(false);
+              }
+            }}
+          />
+        )}
     </div>
   );
 }
