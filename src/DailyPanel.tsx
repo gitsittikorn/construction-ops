@@ -4,7 +4,7 @@ import { managesBusiness } from './workspaceIdentity';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Data, Master } from './models';
 import type { DailyRow, DailySession } from './workspaceModels';
-import { workTimestamp } from './domain';
+import { workTimestamp, displayDate } from './domain';
 import { defaultTripCapacity, deliveredVolume, activeDailyTrips } from './dailyTrips';
 import { useDailyUi } from './useDailyUi';
 import DailyTripCorrections from './DailyTripCorrections';
@@ -347,7 +347,8 @@ export default function DailyPanel({
               .sort((a, b) => b.body.date.localeCompare(a.body.date))
               .map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.body.date} · {data.projects.find((p) => p.id === s.projectId)?.name} ·{' '}
+                  {displayDate(s.body.date)} ·{' '}
+                  {data.projects.find((p) => p.id === s.projectId)?.name} ·{' '}
                   {s.body.state === 'closed'
                     ? 'ปิดวันแล้ว'
                     : s.body.state === 'reopened'
@@ -912,7 +913,7 @@ export default function DailyPanel({
             <summary>ประวัติการแก้ไขและปิดวัน</summary>
             {session.body.closures.map((s, i) => (
               <p key={i}>
-                ปิดวัน {s.at} · {s.trips} เที่ยว · {s.volume} m³ · {s.by}
+                ปิดวัน {workTimestamp(s.at)} · {s.trips} เที่ยว · {s.volume} m³ · {s.by}
               </p>
             ))}
             {session.body.history?.map((entry) => (

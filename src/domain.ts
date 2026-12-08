@@ -22,6 +22,21 @@ export function workTimestamp(value: string, seconds = false) {
       })
     : value;
 }
+// Display-only formatting: dd/mm/yyyy with the Thai Buddhist Era year (+543).
+// Storage, filters and sync keep ISO YYYY-MM-DD; invalid input is returned unchanged.
+export function displayDate(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return value;
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return value;
+  return `${match[3]}/${match[2]}/${Number(match[1]) + 543}`;
+}
+// Month keys (YYYY-MM) have no day, so they display as mm/yyyy in the Buddhist Era.
+export function displayMonth(value: string) {
+  const match = /^(\d{4})-(\d{2})$/.exec(value);
+  if (!match || Number(match[2]) < 1 || Number(match[2]) > 12) return value;
+  return `${match[2]}/${Number(match[1]) + 543}`;
+}
 export function validateProject(project: Project) {
   if (!project.name.trim()) throw Error('กรุณาระบุชื่อโครงการ');
   for (const phone of [project.customerPhone, project.customerPhone2])

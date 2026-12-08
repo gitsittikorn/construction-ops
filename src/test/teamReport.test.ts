@@ -48,7 +48,7 @@ const table = (data: Data, money = true) =>
 
 it('counts trips per truck per day under the team recorded that day, with totals and pay', () => {
   const [header, ...rows] = table(priced(twoDays()));
-  expect(header.slice(0, 5)).toEqual(['ทีม', 'ทะเบียนรถ', '2026-11-01', '2026-11-02', 'รวมเที่ยว']);
+  expect(header.slice(0, 5)).toEqual(['ทีม', 'ทะเบียนรถ', '01/11/2569', '02/11/2569', 'รวมเที่ยว']);
   expect(rows).toEqual([
     ['ทีม A', 'AB123', 3, 0, 3, 451.5, 0],
     ['รวม ทีม A', '1 คัน', 3, 0, 3, 451.5, 0],

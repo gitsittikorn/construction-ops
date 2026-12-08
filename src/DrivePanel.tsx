@@ -1,6 +1,7 @@
 import CameraCapture from './CameraCapture';
 import SearchableSelect from './SearchableSelect';
 import { workspaceMatches } from './workspaceIdentity';
+import { displayDate } from './domain';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Upload, RefreshCw, Link, Download, Unplug } from 'lucide-react';
 import type { Project, Trip } from './models';
@@ -635,7 +636,7 @@ export default function DrivePanel({
                 .filter((t) => t.projectId === project)
                 .map((t) => (
                   <option value={t.id} key={t.id}>
-                    {t.date} {t.time} · {t.id.slice(0, 8)}
+                    {displayDate(t.date)} {t.time} · {t.id.slice(0, 8)}
                   </option>
                 ))}
             </SearchableSelect>

@@ -1,5 +1,6 @@
 import type { Data } from './models';
 import type { ReportRow } from './reports';
+import { displayDate } from './domain';
 import { checked, rateAmount, rateFor } from './financeRates';
 
 interface Tally {
@@ -63,7 +64,7 @@ export function teamTable(data: Data, rows: ReportRow[], money: boolean): (strin
     [
       'ทีม',
       'ทะเบียนรถ',
-      ...dates,
+      ...dates.map(displayDate),
       'รวมเที่ยว',
       ...(money ? ['ค่าเที่ยวรถ (บาท)', 'เที่ยวที่ยังไม่มีเรต'] : []),
     ],

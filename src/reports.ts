@@ -1,5 +1,5 @@
 import type { Data } from './models';
-import { csv } from './domain';
+import { csv, displayDate, displayMonth, workTimestamp } from './domain';
 import { truckTypes } from './masterData';
 import { dailySessions, verificationState, rowFingerprint } from './daily';
 import { dailyTripSegments } from './dailyTrips';
@@ -225,7 +225,7 @@ export function reportTable(
         ...(includeEvidence ? ['เลขอ้างอิงหลักฐาน'] : []),
       ],
       ...rows.map((r) => [
-        r.date,
+        displayDate(r.date),
         project(r.project),
         name(r.truck),
         r.driverLabel ?? name(r.driver),
@@ -291,7 +291,9 @@ export function reportTable(
         : field === 'project'
           ? project(key)
           : field === 'date'
-            ? key
+            ? type === 'monthly'
+              ? displayMonth(key)
+              : displayDate(key)
             : name(key) || 'ไม่ระบุ',
       t.trips,
       t.verifiedTrips,
@@ -326,15 +328,15 @@ export function reportMetadata(
     value;
   return [
     ['รายงาน', reportTypes[type]],
-    [
-      'สร้างเมื่อ (Asia/Bangkok)',
-      new Date(generatedAt).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' }),
-    ],
+    ['สร้างเมื่อ (Asia/Bangkok)', workTimestamp(generatedAt)],
     [
       'ตัวกรอง',
       Object.entries(filter)
         .filter(([, value]) => value)
-        .map(([key, value]) => `${key}=${display(value)}`)
+        .map(
+          ([key, value]) =>
+            `${key}=${key === 'from' || key === 'to' ? displayDate(String(value)) : display(value)}`,
+        )
         .join('; ') || 'ทั้งหมด',
     ],
     [
@@ -389,24 +391,14 @@ export async function reportWorkbook(
   }
   // The team table already carries its own team and grand totals.
   if (type !== 'team') table.push(totalRow);
+  // Dates are preformatted display text (dd/mm/yyyy พ.ศ.), so every cell below the
+  // header is either a number or text; Excel gets no CE-era date objects.
   const cells = (table: (string | number)[][]): SheetData =>
     table.map((r, i) =>
-      r.map((value, column) => ({
-        value:
-          typeof value === 'string' && i > 0 && table[0][column] === 'วันที่' && validDate(value)
-            ? new Date(`${value}T00:00:00Z`)
-            : value,
-        type:
-          typeof value === 'string' && i > 0 && table[0][column] === 'วันที่' && validDate(value)
-            ? Date
-            : typeof value === 'number'
-              ? Number
-              : String,
-        ...(typeof value === 'string' && i > 0 && table[0][column] === 'วันที่' && validDate(value)
-          ? { format: 'yyyy-mm-dd' }
-          : typeof value === 'number'
-            ? { format: '0.###' }
-            : { format: '@' }),
+      r.map((value) => ({
+        value,
+        type: typeof value === 'number' ? Number : String,
+        ...(typeof value === 'number' ? { format: '0.###' } : { format: '@' }),
         ...(i === 0 ? { fontWeight: 'bold' as const } : {}),
       })),
     );

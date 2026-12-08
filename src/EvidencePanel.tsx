@@ -5,7 +5,7 @@ import { evidenceFor, verificationState, dailyRowVolume } from './daily';
 import { managesBusiness } from './workspaceIdentity';
 import { confirmRow, storageWarning } from './evidence';
 import { listUploads, type UploadRecord } from './uploads';
-import { workTimestamp } from './domain';
+import { workTimestamp, displayDate } from './domain';
 import SignaturePad from './SignaturePad';
 import CameraCapture from './CameraCapture';
 import { connectionMessage } from './async';
@@ -113,7 +113,7 @@ export default function EvidencePanel({
     <section className="panel padded content-stack" aria-label="หลักฐานประจำรถ">
       <h2>ยืนยันงาน {truck}</h2>
       <p>
-        {driver ?? 'ยังไม่ระบุคนขับ'} · {session.body.date} · {row.tripCount} เที่ยว ·{' '}
+        {driver ?? 'ยังไม่ระบุคนขับ'} · {displayDate(session.body.date)} · {row.tripCount} เที่ยว ·{' '}
         {dailyRowVolume(row)} m³
       </p>
       {verified && <p role="status">✓ รถคันนี้ยืนยันแล้ว</p>}

@@ -78,6 +78,10 @@ it('applies combined filters and provides seven report types including cumulativ
   }
   expect(reportRows(value, { ...emptyReportFilter, team: 'missing' })).toEqual([]);
   expect(reportTable(value, rows, 'cumulative')[1].at(-1)).toBe(60);
+  expect(reportTable(value, rows, 'daily')[1][0]).toBe('06/11/2569');
+  expect(reportTable(value, reportRows(value, emptyReportFilter), 'team')[0].slice(2, -1)).toEqual([
+    '06/11/2569',
+  ]);
 });
 it('exports Thai XLSX with typed editable numeric cells and text plates, plus total sheet', async () => {
   const value = data(),
@@ -191,13 +195,13 @@ it('groups calendar weeks from Monday across year boundaries and months without 
   }));
   const weekly = reportTable(value, rows, 'weekly');
   expect(weekly.slice(1).map((row) => [row[0], row[1], row[4]])).toEqual([
-    ['2026-12-28', 2, 24],
-    ['2027-01-04', 1, 12],
+    ['28/12/2569', 2, 24],
+    ['04/01/2570', 1, 12],
   ]);
   const monthly = reportTable(value, rows, 'monthly');
   expect(monthly.slice(1).map((row) => [row[0], row[1], row[4]])).toEqual([
-    ['2026-12', 1, 12],
-    ['2027-01', 2, 24],
+    ['12/2569', 1, 12],
+    ['01/2570', 2, 24],
   ]);
   const metadata = reportMetadata(
     value,
@@ -206,7 +210,9 @@ it('groups calendar weeks from Monday across year boundaries and months without 
     '2026-12-31T18:00:00Z',
   );
   expect(metadata[1][0]).toContain('Asia/Bangkok');
+  expect(metadata[1][1]).toContain('01/01/2570');
   expect(metadata[2][1]).toContain('Site');
+  expect(metadata[2][1]).toContain('from=01/01/2570');
   expect(reportCsv(weekly, metadata)).toContain('ปริมาตรดินหลวม');
   const workbook = await readBlobBytes(
     await reportWorkbook(value, rows, 'monthly', {

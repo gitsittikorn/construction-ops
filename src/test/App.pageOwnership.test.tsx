@@ -29,7 +29,7 @@ it('owns summaries in one report menu and keeps the original editable list and e
   expect(main.queryByRole('columnheader', { name: 'วันที่ / เวลา' })).not.toBeInTheDocument();
   openMenu('ประวัติแบบเดิม');
   await user.click(screen.getByRole('checkbox', { name: 'ทุกวันที่' }));
-  expect(screen.getByRole('cell', { name: /2026-11-06/ })).toBeInTheDocument();
+  expect(screen.getByRole('cell', { name: /06\/11\/2569/ })).toBeInTheDocument();
   expect(screen.getByRole('cell', { name: /AB123/ })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /แก้ไข เที่ยวรถ/ })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'CSV' })).toBeEnabled();

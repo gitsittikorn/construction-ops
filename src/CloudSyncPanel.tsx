@@ -2,13 +2,13 @@ import { useState } from 'react';
 import type { Data } from './models';
 import { integrityIssues, type CloudRecord } from './syncModel';
 import { exportLocalBackup } from './backup';
-import { workDate, workTimestamp } from './domain';
+import { workDate, workTimestamp, displayDate } from './domain';
 
 function title(record: CloudRecord, data: Data) {
   const p = record.payload;
   return 'name' in p
     ? p.name
-    : `${p.date} ${data.masters.find((m) => m.id === p.truckId)?.name ?? p.truckId}`;
+    : `${displayDate(p.date)} ${data.masters.find((m) => m.id === p.truckId)?.name ?? p.truckId}`;
 }
 function Version({ record, data }: { record: CloudRecord | null; data: Data }) {
   if (!record) return <p>ไม่พบฉบับ Cloud</p>;
@@ -16,13 +16,13 @@ function Version({ record, data }: { record: CloudRecord | null; data: Data }) {
   const rows: [string, string][] = [
     ['รายการ', title(record, data)],
     ['สถานะข้อมูล', record.deletedAt ? 'ลบออกจากการใช้งานแล้ว' : 'ยังใช้งานอยู่'],
-    ['แก้ไขล่าสุด', record.updatedAt],
+    ['แก้ไขล่าสุด', workTimestamp(record.updatedAt)],
   ];
   if ('recordType' in p)
     return (
       <div>
         <p>
-          {p.name} · {record.updatedAt}
+          {p.name} · {workTimestamp(record.updatedAt)}
         </p>
         <pre>{JSON.stringify(p.body, null, 2)}</pre>
       </div>
@@ -57,8 +57,8 @@ function Version({ record, data }: { record: CloudRecord | null; data: Data }) {
       ['เบอร์โทรลูกค้า 2', p.customerPhone2 ?? ''],
       ['LINE ID ลูกค้า', p.customerLine ?? ''],
       ['สถานที่', p.location],
-      ['วันเริ่มต้น', p.startDate],
-      ['วันสิ้นสุด', p.endDate],
+      ['วันเริ่มต้น', displayDate(p.startDate ?? '')],
+      ['วันสิ้นสุด', displayDate(p.endDate ?? '')],
       ['สถานะโครงการ', p.status],
       ['รายละเอียด', p.description],
       ['พิกัด', p.latitude === undefined ? '' : `${p.latitude}, ${p.longitude}`],

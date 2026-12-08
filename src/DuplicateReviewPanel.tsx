@@ -2,6 +2,7 @@ import SearchableSelect from './SearchableSelect';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Data } from './models';
 import { connectionMessage } from './async';
+import { displayDate, workTimestamp } from './domain';
 import {
   duplicateCandidates,
   loadDuplicateReviews,
@@ -74,6 +75,7 @@ export default function DuplicateReviewPanel({
             data.projects.find((p) => p.id === trip.projectId)?.name,
             data.masters.find((m) => m.id === trip.truckId)?.name,
             trip.date,
+            displayDate(trip.date),
             trip.time,
           ]
             .join(' ')
@@ -90,7 +92,7 @@ export default function DuplicateReviewPanel({
               <h3>
                 {data.projects.find((p) => p.id === trip.projectId)?.name ?? trip.projectId} ·{' '}
                 {data.masters.find((m) => m.id === trip.truckId)?.name ?? trip.truckId} ·{' '}
-                {trip.date} {trip.time}
+                {displayDate(trip.date)} {trip.time}
               </h3>
               <p>{candidate.trips.length} เที่ยวที่ควรตรวจ</p>
               {candidate.trips.map((item) => (
@@ -101,7 +103,7 @@ export default function DuplicateReviewPanel({
               {review && (
                 <p role="status">
                   {review.decision === 'distinct' ? 'ยืนยันว่าเป็นคนละเที่ยว' : 'ต้องตรวจแก้ไข'} ·{' '}
-                  {review.reason} · {review.at}
+                  {review.reason} · {workTimestamp(review.at)}
                 </p>
               )}
               <form

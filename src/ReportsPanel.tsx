@@ -1,5 +1,6 @@
 import SearchableSelect from './SearchableSelect';
 import ComboBox from './ComboBox';
+import { displayDate } from './domain';
 import { useState } from 'react';
 import type { Data, Master } from './models';
 import { demoProjectId } from './demoProjectInfo';
@@ -149,7 +150,9 @@ export default function ReportsPanel({
       <p className="report-context" role="status">
         ช่วงวันที่:{' '}
         {filter.from || filter.to
-          ? `${filter.from || 'วันแรกสุด'} ถึง ${filter.to || 'วันล่าสุด'}`
+          ? `${filter.from ? displayDate(filter.from) : 'วันแรกสุด'} ถึง ${
+              filter.to ? displayDate(filter.to) : 'วันล่าสุด'
+            }`
           : 'ทุกวันที่'}
       </p>
       <div className="operations-filters">

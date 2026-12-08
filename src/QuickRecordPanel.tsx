@@ -10,7 +10,7 @@ import ConfirmDialog from './ConfirmDialog';
 import SearchableSelect from './SearchableSelect';
 import { connectionMessage } from './async';
 import { correctDailyTrip } from './daily';
-import { workDate } from './domain';
+import { workDate, displayDate } from './domain';
 import {
   daySummary,
   dayTrips,
@@ -420,7 +420,7 @@ export default function QuickRecordPanel({
               setMidnight(false);
             }}
           >
-            บันทึกวันที่ {date} ต่อ
+            บันทึกวันที่ {displayDate(date)} ต่อ
           </button>
         </div>
       )}
@@ -625,7 +625,7 @@ export default function QuickRecordPanel({
 
       <section className="panel padded" aria-label="สรุปยอดวันนี้">
         <h2>
-          สรุปยอด {active.find((item) => item.id === project)?.name} · {date}
+          สรุปยอด {active.find((item) => item.id === project)?.name} · {displayDate(date)}
         </h2>
         <label className="field">
           <span>สรุปตาม</span>
@@ -664,7 +664,7 @@ export default function QuickRecordPanel({
             disabled={!total}
             onClick={() => {
               const text = [
-                `${active.find((item) => item.id === project)?.name} ${date}`,
+                `${active.find((item) => item.id === project)?.name} ${date} ${displayDate(date)}`,
                 `รวม ${total} เที่ยว`,
                 ...daySummary(data, session, group).map(([label, count]) => `${label}: ${count}`),
               ].join('\n');

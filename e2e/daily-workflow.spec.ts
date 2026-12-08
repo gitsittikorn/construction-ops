@@ -658,13 +658,13 @@ test('P6: calendar reports apply date filters before grouping and export Bangkok
   await page.getByLabel('รูปแบบรายงาน', { exact: true }).selectOption('weekly');
   const rows = page.locator('section[aria-label="รายงานธุรกิจ"] tbody tr');
   await expect(rows).toHaveCount(2);
-  await expect(rows.first().locator('td').nth(0)).toHaveText('2026-12-28');
+  await expect(rows.first().locator('td').nth(0)).toHaveText('28/12/2569');
   await expect(rows.first().locator('td').nth(4)).toHaveText('24');
   await page.getByLabel('รายงานตั้งแต่วันที่', { exact: true }).fill('2027-01-01');
   await expect(rows.first().locator('td').nth(4)).toHaveText('12');
   await page.getByLabel('รูปแบบรายงาน', { exact: true }).selectOption('monthly');
   await expect(rows).toHaveCount(1);
-  await expect(rows.first().locator('td').nth(0)).toHaveText('2027-01');
+  await expect(rows.first().locator('td').nth(0)).toHaveText('01/2570');
   await expect(rows.first().locator('td').nth(4)).toHaveText('24');
   await page.getByLabel('แนบเลขอ้างอิงหลักฐาน', { exact: true }).check();
   await expect(
@@ -676,7 +676,7 @@ test('P6: calendar reports apply date filters before grouping and export Bangkok
   const { readSheet } = await import('read-excel-file/universal');
   const metadata = await readSheet(Uint8Array.from(bytes).buffer, 'ข้อมูลรายงาน');
   expect(metadata.flat()).toContain('สร้างเมื่อ (Asia/Bangkok)');
-  expect(metadata.flat().join(' ')).toContain('from=2027-01-01');
+  expect(metadata.flat().join(' ')).toContain('from=01/01/2570');
   expect(metadata.flat().join(' ')).toContain('ปริมาตรดินหลวม');
   await page.getByLabel('รายงานตั้งแต่วันที่', { exact: true }).fill('2028-01-01');
   await expect(rows).toHaveCount(1);
