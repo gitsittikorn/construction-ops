@@ -2330,6 +2330,111 @@ tr.selected {
   background: #244d3c;
   color: #fff;
 }
+.quick-dates {
+  margin: -4px 0 4px;
+}
+.date-field {
+  justify-content: flex-start;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1px solid #dce3dc;
+  border-radius: 7px;
+  background: #fff;
+  color: #243c35;
+  font-weight: 600;
+}
+.calendar-dialog {
+  width: min(430px, 100%);
+}
+.calendar-hint {
+  font-size: 12px;
+  line-height: 1.6;
+}
+.calendar-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.calendar-nav strong {
+  font-size: 15px;
+  color: #243c35;
+}
+.calendar-nav button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid #c9d2c9;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 18px;
+}
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.calendar-weekday {
+  text-align: center;
+  font-size: 11px;
+  color: #8c9991;
+  padding: 4px 0;
+}
+.calendar-day {
+  position: relative;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-weight: 600;
+}
+.calendar-day:disabled {
+  opacity: 0.32;
+}
+.calendar-day[aria-current='date'] {
+  background: #244d3c;
+  color: #fff;
+}
+.calendar-day.has-trips:not([aria-current='date'])::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #1f7a45;
+}
+.calendar-day.has-trips[aria-current='date']::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #e7c186;
+}
+.calendar-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #7b8981;
+}
+.calendar-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #1f7a45;
+}
+@media (max-width: 520px) {
+  .calendar-day {
+    min-height: 40px;
+    font-size: 13px;
+  }
+}
 .record-toast {
   position: sticky;
   top: 4px;

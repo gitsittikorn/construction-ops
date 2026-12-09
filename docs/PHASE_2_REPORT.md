@@ -47,3 +47,15 @@ Phase 2 verification commit: `d13a2fb`. Earlier session changes were preserved i
 ## Current validated gate — 2026-11-08
 
 รัน `npm run check` ด้วย cloud variables ใน PHASE_4_6_REVIEW.md: exit 0. Format, lint (4 tooling tests), typecheck, frontend 256/256 (40 files), backend 10/10, Firestore rules 7/7, emulator integration 8/8, build, HTTP smoke และ Playwright E2E 42/42 (1.5 minutes) ผ่าน ไม่มี tests failed/skipped/cancelled. ใช้ system Chromium; ไม่มี real Google/Drive/Android acceptance. ไม่ปิด assertion หรือ skip tests เพื่อให้ผ่าน
+
+## Trip-date and daily-table additions — 2026-12-09
+
+The quick-record page now picks dates through a constrained calendar (recorded days only, today
+default, project-aware, dot indicators) with quick buttons and a backdated-entry flow that
+creates no session until a real save; `recordTrip` additionally rejects dates before the project
+start and future dates. The daily summary table adds a ลำดับ column, a team filter and
+team-grouped display ordering; totals follow the filtered rows with whole-day figures in
+parentheses. Domain ordering lives in `daily.ts` (`sortDailyRowsByTeam`); reports and closeout
+maths are unchanged. Gate on 09/12/2569 (one `npm.cmd run check`, then a clean full E2E rerun):
+frontend 532/532 (83 files), backend 20/20, Rules 17/17, emulator integration 15/15, E2E 87/87.
+Real-service and physical-device acceptance remains NOT VERIFIED as above.

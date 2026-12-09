@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState, type FormEvent } from 'react';
+import { CalendarDays } from 'lucide-react';
 import {
   BulkActionToolbar,
   BulkDeleteDialog,
@@ -7,10 +8,11 @@ import {
   useBulkOutcome,
 } from './BulkSelect';
 import ConfirmDialog from './ConfirmDialog';
+import RecordDatePicker from './RecordDatePicker';
 import SearchableSelect from './SearchableSelect';
 import { connectionMessage } from './async';
 import { correctDailyTrip } from './daily';
-import { workDate, displayDate } from './domain';
+import { workDate, displayDate, shiftDate } from './domain';
 import {
   daySummary,
   dayTrips,
@@ -18,6 +20,7 @@ import {
   nextTripDefaults,
   noTeam,
   recordTrip,
+  recordedDates,
   removeTrips,
   summaryGroups,
   truckCards,
@@ -165,9 +168,14 @@ export default function QuickRecordPanel({
     [allTrips, setAllTrips] = useState(false),
     [group, setGroup] = useState<SummaryGroup>('truck'),
     [bulkOpen, setBulkOpen] = useState(false),
-    [midnight, setMidnight] = useState(false);
+    [midnight, setMidnight] = useState(false),
+    [calendar, setCalendar] = useState<{ mode: 'view' | 'backdate'; month?: string } | null>(null);
   const canDelete = managesBusiness(owner);
   const date = day.date;
+  const today = workDate();
+  const yesterday = shiftDate(today, -1);
+  const recorded = recordedDates(data, project);
+  const start = data.projects.find((item) => item.id === project)?.startDate ?? '';
   const session = findSession(data, project, date);
   const state = session?.body.state;
   const cards = truckCards(data, session, query, team, tripState);
@@ -323,6 +331,28 @@ export default function QuickRecordPanel({
   const tripLabel = (trip: DayTrip) => `${name(trip.truckId)} เที่ยวที่ ${trip.sequence}`;
   const card = openTruck ? data.masters.find((item) => item.id === openTruck) : undefined;
 
+  // Choosing a date resets per-day values so nothing from the previous day leaks into the new one.
+  function applyDate(next: string, note = '') {
+    setDay({ date: next, auto: next === today });
+    setOverrides({});
+    setMidnight(false);
+    setLast(null);
+    setError('');
+    setMessage(note);
+  }
+  function pickToday() {
+    applyDate(today);
+  }
+  function pickYesterday() {
+    if (recorded.has(yesterday)) {
+      applyDate(yesterday);
+      return;
+    }
+    // Nothing recorded yesterday: guide straight into adding a backdated entry.
+    setMessage('เมื่อวานยังไม่มีรายการบันทึก เลือกวันที่เพื่อบันทึกย้อนหลัง');
+    setCalendar({ mode: 'backdate', month: yesterday });
+  }
+
   if (!ui.ready) return <p role="status">{ui.error || 'กำลังเปิดหน้าบันทึกเที่ยว…'}</p>;
   if (!active.length || !data.masters.some((item) => item.kind === 'truck'))
     return (
@@ -350,10 +380,15 @@ export default function QuickRecordPanel({
             aria-label="โครงการที่กำลังทำงาน"
             value={project}
             onChange={(event) => {
-              ui.update((s) => ({ ...s, project: event.target.value }));
+              const id = event.target.value;
+              ui.update((s) => ({ ...s, project: id }));
               setOverrides({});
               setLast(null);
               setMessage('');
+              // Each project has its own recorded dates; a past day without records cannot be
+              // opened for viewing, so return to today instead of keeping a dead date selected.
+              if (date < today && !recordedDates(data, id).has(date))
+                setDay({ date: today, auto: true });
             }}
           >
             {active.map((item) => (
@@ -365,19 +400,15 @@ export default function QuickRecordPanel({
         </label>
         <label>
           วันที่บันทึก
-          <input
-            type="date"
-            aria-label="วันที่บันทึก"
-            value={date}
-            onChange={(event) => {
-              if (!event.target.value) return;
-              setDay({ date: event.target.value, auto: false });
-              setOverrides({});
-              setMidnight(false);
-              setLast(null);
-              setMessage('');
-            }}
-          />
+          <button
+            type="button"
+            className="date-field"
+            aria-label="เลือกวันที่บันทึก"
+            aria-haspopup="dialog"
+            onClick={() => setCalendar({ mode: 'view' })}
+          >
+            <CalendarDays size={16} aria-hidden="true" /> {displayDate(date)}
+          </button>
         </label>
         <label>
           แหล่งดินเริ่มต้น
@@ -400,6 +431,28 @@ export default function QuickRecordPanel({
           </SearchableSelect>
         </label>
       </div>
+      <div className="chips quick-dates" role="group" aria-label="เลือกวันที่เร็ว">
+        <button type="button" aria-pressed={date === yesterday} onClick={pickYesterday}>
+          เมื่อวาน
+        </button>
+        <button type="button" aria-pressed={date === today} onClick={pickToday}>
+          วันนี้
+        </button>
+        <button type="button" onClick={() => setCalendar({ mode: 'view' })}>
+          ย้อนหลัง
+        </button>
+        <button type="button" onClick={() => setCalendar({ mode: 'backdate' })}>
+          + เพิ่มบันทึกย้อนหลัง
+        </button>
+      </div>
+      {date < today && state !== 'closed' && (
+        <p className="alert" role="note">
+          กำลังดูและบันทึกย้อนหลังวันที่ {displayDate(date)} — เที่ยวที่กดบันทึกจะนับในวันนี้
+          <button type="button" className="secondary" onClick={pickToday}>
+            กลับไปวันนี้
+          </button>
+        </p>
+      )}
       {midnight && (
         <div className="alert error" role="alert">
           ข้ามวันแล้ว ยังไม่ได้บันทึกเที่ยว กรุณาเลือกวันที่
@@ -804,6 +857,26 @@ export default function QuickRecordPanel({
             <input value={removeReason} onChange={(event) => setRemoveReason(event.target.value)} />
           </label>
         </BulkDeleteDialog>
+      )}
+      {calendar && (
+        <RecordDatePicker
+          mode={calendar.mode}
+          initialMonth={calendar.month}
+          date={date}
+          today={today}
+          recorded={recorded}
+          minDate={start}
+          onClose={() => setCalendar(null)}
+          onPick={(value) => {
+            setCalendar(null);
+            applyDate(
+              value,
+              calendar.mode === 'backdate'
+                ? `เลือกวันที่ ${displayDate(value)} แล้ว กด + ที่รถเพื่อบันทึกย้อนหลัง`
+                : '',
+            );
+          }}
+        />
       )}
     </section>
   );

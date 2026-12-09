@@ -8,6 +8,14 @@ export function workDate(now = new Date()) {
     day: '2-digit',
   }).format(now);
 }
+/** Calendar arithmetic on ISO dates (YYYY-MM-DD); invalid input is returned unchanged. */
+export function shiftDate(value: string, days: number) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return value;
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
 export function workTimestamp(value: string, seconds = false) {
   const date = new Date(value);
   return Number.isFinite(date.getTime())

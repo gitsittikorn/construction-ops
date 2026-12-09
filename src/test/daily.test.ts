@@ -1,8 +1,9 @@
-import { emptyData, type Data } from '../models';
+import { emptyData, type Data, type Master } from '../models';
 import {
   createDaily,
   dailySessions,
   saveDailyRow,
+  sortDailyRowsByTeam,
   duplicateNextDay,
   undoDaily,
   verifyDaily,
@@ -83,6 +84,58 @@ export function readyEvidence(data: Data) {
   }));
   return { data: commitWorkspace(data, evidence, 'admin', 'evidence-save'), uploads };
 }
+it('orders daily rows by team name then plate, with unteamed rows last', () => {
+  const stamp = { createdAt: 'x', updatedAt: 'x' };
+  const tag = (id: string, name: string): Master => ({
+    ...stamp,
+    id,
+    kind: 'tag',
+    name,
+    detail: '',
+    capacity: 0,
+    active: true,
+  });
+  const truck = (id: string, name: string): Master => ({
+    ...stamp,
+    id,
+    kind: 'truck',
+    name,
+    detail: '',
+    capacity: 0,
+    active: true,
+  });
+  const row = (id: string, truckId: string, teamId: string): DailyRow => ({
+    id,
+    truckId,
+    driverId: '',
+    teamId,
+    sourceId: '',
+    soilType: '',
+    tripCount: 1,
+    capacity: 6,
+    reportedTrips: null,
+    notes: '',
+  });
+  const masters = [
+    tag('team-b', 'ทีมข'),
+    tag('team-a', 'ทีมก'),
+    truck('k10', '80-0010'),
+    truck('k2', '80-0002'),
+    truck('k1', '80-0001'),
+    truck('k9', '80-0009'),
+    truck('k4', '80-0004'),
+  ];
+  const rows = [
+    row('r1', 'k10', 'team-b'),
+    row('r2', 'k2', ''), // no team
+    row('r3', 'k1', 'team-a'),
+    row('r4', 'k9', 'team-b'),
+    row('r5', 'k4', 'gone-team'), // references a deleted team
+  ];
+  const sorted = sortDailyRowsByTeam(masters, rows);
+  expect(sorted.map((r) => r.truckId)).toEqual(['k1', 'k9', 'k10', 'k2', 'k4']);
+  expect(rows.map((r) => r.id)).toEqual(['r1', 'r2', 'r3', 'r4', 'r5']); // input untouched
+});
 it('creates stable project/date sessions, rejects invalid dates, duplicate days and trucks', () => {
   const data = dailyFixture(),
     s = dailySessions(data)[0];

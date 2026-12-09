@@ -2,6 +2,7 @@ import { createDaily, dailySessions, removeDailyTrip, saveDailyRow, sessionId } 
 import { activeDailyTrips, defaultTripCapacity } from './dailyTrips';
 import { assignedDriver, assignedTeam, truckTypes } from './masterData';
 import { searchRank } from './searchOptions';
+import { displayDate, workDate } from './domain';
 import type { Data, Master } from './models';
 import type { DailyRow, DailySession } from './workspaceModels';
 
@@ -23,6 +24,21 @@ export interface QuickTrip {
 
 export const findSession = (data: Data, projectId: string, date: string) =>
   dailySessions(data).find((item) => item.id === sessionId(projectId, date));
+
+/**
+ * Dates on which this project already has recorded trips: quick-record daily sessions that hold
+ * at least one trip, plus legacy per-trip entries. Empty sessions created without any saved trip
+ * do not count, so the calendar never advertises a day that has no data.
+ */
+export function recordedDates(data: Data, projectId: string) {
+  const dates = new Set<string>();
+  for (const session of dailySessions(data)) {
+    if (session.projectId !== projectId) continue;
+    if (session.body.rows.some((row) => row.tripCount > 0)) dates.add(session.body.date);
+  }
+  for (const trip of data.trips) if (trip.projectId === projectId) dates.add(trip.date);
+  return dates;
+}
 
 const hasTrip = (session: DailySession, tripId: string) =>
   session.body.rows.some((row) =>
@@ -54,8 +70,12 @@ export function nextTripDefaults(
 export function recordTrip(data: Data, input: QuickTrip, actor: string): Data {
   const existing = findSession(data, input.projectId, input.date);
   if (existing && hasTrip(existing, input.tripId)) return data;
-  if (!data.projects.some((p) => p.id === input.projectId && p.status === 'active'))
-    throw Error('เลือกโครงการที่กำลังดำเนินการ');
+  const project = data.projects.find((p) => p.id === input.projectId && p.status === 'active');
+  if (!project) throw Error('เลือกโครงการที่กำลังดำเนินการ');
+  if (project.startDate && input.date < project.startDate)
+    throw Error(`บันทึกก่อนวันเริ่มต้นโครงการไม่ได้ (เริ่ม ${displayDate(project.startDate)})`);
+  if (input.date > workDate())
+    throw Error('เลือกวันที่ในอนาคตไม่ได้ ใช้ได้เฉพาะวันนี้และวันย้อนหลัง');
   if (!usable(data, input.truckId, 'truck')) throw Error('รถคันนี้ปิดใช้งานหรือไม่พบข้อมูล');
   const next = existing ? data : createDaily(data, input.projectId, input.date, actor);
   const session = findSession(next, input.projectId, input.date)!;

@@ -10,6 +10,7 @@ import {
   workTimestamp,
   displayDate,
   displayMonth,
+  shiftDate,
 } from '../domain';
 import { emptyData, type Data, type Trip } from '../models';
 import { persistData, loadData } from '../storage';
@@ -136,6 +137,15 @@ describe('input validation', () => {
     expect(displayMonth('2027-01')).toBe('01/2570');
     expect(displayMonth('2027-13')).toBe('2027-13');
     expect(displayMonth('weekly')).toBe('weekly');
+  });
+  it('shifts ISO dates by whole calendar days across month and year ends', () => {
+    expect(shiftDate('2026-12-09', -1)).toBe('2026-12-08');
+    expect(shiftDate('2026-12-01', -1)).toBe('2026-11-30');
+    expect(shiftDate('2026-02-28', 1)).toBe('2026-03-01');
+    expect(shiftDate('2028-02-28', 1)).toBe('2028-02-29'); // leap year
+    expect(shiftDate('2026-12-31', 1)).toBe('2027-01-01');
+    expect(shiftDate('legacy', 1)).toBe('legacy');
+    expect(shiftDate('2026-02-30', 1)).toBe('2026-02-30'); // not a real calendar date
   });
   it('requires a project name and ordered dates', () => {
     expect(() => validateProject({ ...project, name: ' ' })).toThrow();
