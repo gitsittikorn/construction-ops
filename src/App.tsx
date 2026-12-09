@@ -38,8 +38,6 @@ import {
 import { loadData, updateData, subscribeDataChanges } from './storage';
 import { loadDailyUi, saveDailyUi } from './dailyDrafts';
 import { configured, observeAuth, login, logout } from './firebase';
-import { autoSyncDriveOnLogin, type DriveAutoSyncOutcome } from './driveAutoSync';
-import DriveSyncDialog from './DriveSyncDialog';
 import { synchronize, resolveConflict } from './cloudSync';
 import { canonical, integrityIssues, payloadOf } from './syncModel';
 import type { DeletableType } from './deletion';
@@ -66,13 +64,11 @@ const SurveyPanel = lazy(() => import('./SurveyPanel'));
 const FinancePanel = lazy(() => import('./FinancePanel'));
 import { companyName, companyLogo } from './branding';
 import LoginPage from './LoginPage';
-import DrivePanel from './DrivePanel';
 import DuplicateReviewPanel from './DuplicateReviewPanel';
 import BackupRestorePanel from './BackupRestorePanel';
 import ProjectPicker from './ProjectPicker';
 import SoilTypePicker from './SoilTypePicker';
 import ProjectCoordinates from './ProjectCoordinates';
-import { clearDriveSessions, clearDriveSessionsExcept } from './driveSession';
 import {
   saveTruckWithDriver,
   assignedDriver,
@@ -158,9 +154,6 @@ export default function App({
   const [demoBusy, setDemoBusy] = useState(false);
   const [truckTypeFilter, setTruckTypeFilter] = useState('');
   const [projectStatus, setProjectStatus] = useState('');
-  const [driveSyncOutcome, setDriveSyncOutcome] = useState<DriveAutoSyncOutcome | null>(null),
-    [driveSyncRunning, setDriveSyncRunning] = useState(false),
-    [driveSyncHidden, setDriveSyncHidden] = useState(false);
   const current = useRef(data),
     writeLock = useRef(false),
     syncLock = useRef(false),
@@ -185,8 +178,6 @@ export default function App({
               : ''
             : user.uid
           : '';
-        if (nextOwner) clearDriveSessionsExcept(nextOwner);
-        else clearDriveSessions();
         if (nextOwner === account.current) return;
         account.current = nextOwner;
         loadEpoch.current++;
@@ -204,42 +195,6 @@ export default function App({
       }),
     [],
   );
-  // Silent Drive connection and queue drain once per login, before the user
-  // starts working. The modal reports success/failure; it never blocks the app.
-  const driveSyncedFor = useRef(''),
-    offlineLogin = useRef(false);
-  useEffect(() => {
-    if (!configured || !ready || !owner || owner === 'local') return;
-    if (driveSyncedFor.current === owner && !(offlineLogin.current && online)) return;
-    driveSyncedFor.current = owner;
-    offlineLogin.current = false;
-    setDriveSyncOutcome(null);
-    setDriveSyncHidden(false);
-    setDriveSyncRunning(true);
-    void autoSyncDriveOnLogin(
-      owner,
-      (id) => current.current.projects.find((project) => project.id === id)?.name ?? '',
-      online,
-    )
-      .then((result) => {
-        if (!alive.current) return;
-        offlineLogin.current = result.message.startsWith('ออฟไลน์');
-        setDriveSyncOutcome(result);
-        setDriveSyncRunning(false);
-      })
-      .catch((e: Error) => {
-        if (!alive.current) return;
-        setDriveSyncOutcome({
-          status: 'failure',
-          connected: false,
-          uploaded: 0,
-          failed: 0,
-          pending: 0,
-          message: `ซิงก์ Google Drive ไม่สำเร็จ: ${e.message}`,
-        });
-        setDriveSyncRunning(false);
-      });
-  }, [owner, ready, online]);
   useEffect(() => {
     let active = true;
     const reload = () => {
@@ -1510,7 +1465,10 @@ export default function App({
                         {configured ? 'ตั้งค่าแล้ว' : 'ยังไม่ได้ตั้งค่า'}
                       </span>
                     </p>
-                    <p>Google Drive: จัดการการเชื่อมต่อและคิวเอกสารด้านล่าง</p>
+                    <p>
+                      หลักฐานรูปและลายเซ็นเก็บในเครื่องและติดไปในไฟล์ข้อมูลสำรอง JSON ·
+                      ไฟล์เดิมที่เคยอัปโหลด Google Drive กู้คืนได้ที่เมนูซิงก์และสำรองข้อมูล
+                    </p>
                     <p>
                       หากยังไม่ได้เชื่อมบริการ
                       กรุณาติดต่อผู้ดูแลเพื่อตั้งค่าบัญชีและสิทธิ์ใช้งานคลาวด์
@@ -1540,16 +1498,6 @@ export default function App({
                     {projectPreference.saving && <p role="status">กำลังบันทึกการตั้งค่า…</p>}
                     {projectPreference.error && <p role="alert">{projectPreference.error}</p>}
                   </section>
-                  {projectPreference.ready && (
-                    <DrivePanel
-                      defaultProject={projectPreference.id}
-                      key={owner}
-                      owner={owner}
-                      projects={data.projects}
-                      trips={data.trips}
-                      online={online}
-                    />
-                  )}
                   {workspace?.role === 'owner' && <CompanyMembersPanel scope={workspace} />}
                   {onSwitchCompany && <button onClick={onSwitchCompany}>เปลี่ยนบริษัท</button>}
                   <section className="panel padded audit-panel">
@@ -1926,23 +1874,6 @@ export default function App({
           onCancel={() => setDeleting(null)}
         />
       )}
-      {owner !== 'local' &&
-        owner &&
-        (driveSyncRunning
-          ? !driveSyncHidden
-          : driveSyncOutcome && driveSyncOutcome.status !== 'skipped') && (
-          <DriveSyncDialog
-            outcome={driveSyncOutcome}
-            running={driveSyncRunning}
-            onClose={() => {
-              if (driveSyncRunning) setDriveSyncHidden(true);
-              else {
-                setDriveSyncOutcome(null);
-                setDriveSyncHidden(false);
-              }
-            }}
-          />
-        )}
     </div>
   );
 }

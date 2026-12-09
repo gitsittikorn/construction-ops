@@ -172,17 +172,17 @@ export default function EvidencePanel({
           <p>
             {f.name} ·{' '}
             {f.status === 'synced'
-              ? 'อัปโหลดแล้ว'
+              ? 'เก็บในเครื่องแล้ว (มีสำเนาบน Google Drive)'
               : f.status === 'error'
                 ? f.error
-                : 'อยู่ในเครื่อง รอส่งขึ้น Drive'}{' '}
+                : 'เก็บในเครื่องแล้ว · อยู่ในข้อมูลสำรอง JSON'}{' '}
             {f.status === 'synced' && (
               <a
                 href={`https://drive.google.com/file/d/${encodeURIComponent(f.driveId)}/view`}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                เปิดต้นฉบับส่วนตัว
+                เปิดสำเนาบน Google Drive
               </a>
             )}
           </p>

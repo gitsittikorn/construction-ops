@@ -27,7 +27,6 @@ import {
   rowFingerprint,
 } from './daily';
 import EvidencePanel from './EvidencePanel';
-import DrivePanel from './DrivePanel';
 import { connectionMessage } from './async';
 import { Trash2 } from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
@@ -70,7 +69,6 @@ export default function DailyPanel({
     [deleteRow, setDeleteRow] = useState(''),
     [deleteReason, setDeleteReason] = useState(''),
     [busy, setBusy] = useState(false),
-    [driveVisible, setDriveVisible] = useState(false),
     [minusRow, setMinusRow] = useState(''),
     [minusReason, setMinusReason] = useState(''),
     [copyPreview, setCopyPreview] = useState<ReturnType<typeof duplicatePreview> | null>(null),
@@ -794,17 +792,6 @@ export default function DailyPanel({
               />
             )}
           </div>
-          <details onToggle={(event) => setDriveVisible(event.currentTarget.open)}>
-            <summary>ส่งรูปขึ้น Google Drive (ทำทีหลังได้) / ดูเอกสาร</summary>
-            {driveVisible && (
-              <DrivePanel
-                owner={owner}
-                projects={data.projects}
-                trips={data.trips}
-                online={online}
-              />
-            )}
-          </details>
           <h3 className="daily-step">ดูเพิ่มเติม</h3>
           <div className="operations-actions">
             <button

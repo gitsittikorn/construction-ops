@@ -277,7 +277,9 @@ test('one photo and a touch signature confirm a truck without any upload or day 
   await expect(
     page.getByRole('img', { name: 'ภาพที่บันทึก driver.png', exact: true }),
   ).toBeVisible();
-  await expect(page.getByText('driver.png · อยู่ในเครื่อง รอส่งขึ้น Drive')).toBeVisible();
+  await expect(
+    page.getByText('driver.png · เก็บในเครื่องแล้ว · อยู่ในข้อมูลสำรอง JSON'),
+  ).toBeVisible();
   const data = await stored(page);
   const day = data.workspaces.find((r: any) => r.recordType === 'daily');
   expect(day.body.state).toBe('open');
