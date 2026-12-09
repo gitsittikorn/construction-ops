@@ -103,10 +103,25 @@ it('previews missing records and restores bytes atomically without importing clo
   const file = await db.get('uploads', upload.id);
   expect(new TextDecoder().decode(await readBlobBytes(file.blob))).toBe('test');
   expect(file.folderId).toBe('');
-  expect(file.status).toBe('error');
+  expect(file.status).toBe('pending');
+  expect(file.error).toBe('');
   expect(await db.get('driveSettings', owner)).toBeUndefined();
   db.close();
   await expect(applyLocalRestore(owner, preview)).rejects.toThrow('หมดอายุ');
+});
+it('restores byte-less legacy archives as Drive references the recovery tool can still use', async () => {
+  const owner = crypto.randomUUID(),
+    source = fixture(),
+    legacy = { ...attachment(owner), blobBase64: null, status: 'synced', driveId: 'legacy-file' };
+  const preview = await previewLocalRestore(owner, backup(owner, source, [legacy]));
+  await applyLocalRestore(owner, preview);
+  const db = await openLocalDatabase();
+  const file = await db.get('uploads', legacy.id);
+  expect(file.status).toBe('synced');
+  expect(file.driveId).toBe('legacy-file');
+  expect(file.folderId).toBe('untrusted-folder');
+  expect(file.blob).toBeUndefined();
+  db.close();
 });
 it('keeps changed records, current attachments, tombstones and audit history', async () => {
   const owner = crypto.randomUUID(),

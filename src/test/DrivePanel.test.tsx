@@ -209,7 +209,7 @@ it('saves files offline, then uploads and retains bytes until metadata succeeds'
   await screen.findByText('อัปโหลดและบันทึกข้อมูลแล้ว');
   const success = (await listUploads(mocks.owner))[0];
   expect(success.driveId).toBe(failed.driveId);
-  expect(success.blob).toBeUndefined();
+  expect(success.blob).toBeDefined(); // bytes now stay in the device after the archive succeeds
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'ตัดการเชื่อมต่อ' })).toBeEnabled(),
   );

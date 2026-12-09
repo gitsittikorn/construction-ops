@@ -40,3 +40,49 @@ it('does not silently export corrupt or unreadable attachment bytes as a success
   db.close();
   await expect(exportLocalBackup(owner)).rejects.toThrow();
 });
+it('exports bytes of synced files and falls back to offline copies for legacy Drive-only files', async () => {
+  const owner = crypto.randomUUID();
+  await persistData(owner, fixture());
+  const db = await openLocalDatabase();
+  const cached = new NodeBlob(['cached-original'], { type: 'image/png' });
+  const local = {
+    id: crypto.randomUUID(),
+    owner,
+    projectId: 'p',
+    tripId: '',
+    name: 'kept.png',
+    mimeType: 'image/png',
+    size: 14,
+    createdAt: '2026-12-09T00:00:00Z',
+    status: 'synced',
+    driveId: 'kept-drive-id',
+    folderId: 'folder',
+    error: '',
+    blob: new NodeBlob(['kept-original'], { type: 'image/png' }),
+  };
+  const legacy = {
+    ...local,
+    id: crypto.randomUUID(),
+    name: 'legacy.png',
+    driveId: 'legacy-drive-id',
+    size: cached.size,
+    blob: undefined,
+  };
+  await db.put('uploads', local);
+  await db.put('uploads', legacy);
+  // A disposable offline copy of the legacy original still carries its bytes.
+  await db.put('state', { fingerprint: 'x', savedAt: 'now', blob: cached }, [
+    'document-cache',
+    owner,
+    legacy.id,
+  ]);
+  db.close();
+  const exported = JSON.parse(
+    new TextDecoder().decode(await readBlobBytes(await exportLocalBackup(owner))),
+  );
+  const byName = Object.fromEntries(
+    exported.uploads.map((item: { name: string }) => [item.name, item]),
+  );
+  expect(atob(byName['kept.png'].blobBase64)).toBe('kept-original');
+  expect(atob(byName['legacy.png'].blobBase64)).toBe('cached-original');
+});

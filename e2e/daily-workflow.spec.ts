@@ -392,7 +392,7 @@ test('P3: content deduplication and interrupted upload preserve original bytes u
     const queue = await uploads.listUploads('local');
     return { count: queue.length, ids, errors, retained, status: queue[0].status };
   });
-  expect(result).toMatchObject({ count: 1, retained: [true, true, false], status: 'synced' });
+  expect(result).toMatchObject({ count: 1, retained: [true, true, true], status: 'synced' });
   expect(result.errors).toHaveLength(2);
   expect(new Set(result.ids)).toEqual(new Set(['synthetic-stable']));
 });
