@@ -1,5 +1,8 @@
 import { normalizeName, saveMaster } from './masterData';
-import { sheetsReader } from './sheetsReader';
+import { parseSurveyCsv } from './surveyImport';
+import { validateWorkbookArchive } from './workbookSafety';
+import { readBlobBytes } from './files';
+import type { SheetData } from 'write-excel-file/universal';
 import type { Data, Master } from './models';
 
 /** Sheet tabs that hold one name per row. The order column has no field and is not stored. */
@@ -108,26 +111,70 @@ export function applyNameImport(
   return next;
 }
 
-/** Reads the tab named in the link, or the tab with the expected name. */
-export async function readNameSheet(token: string, id: string, kind: NameKind, sheetId?: number) {
-  const get = sheetsReader(token, id);
+/**
+ * Reads names from a local .xlsx (tab named like the old Google Sheet, or the one sheet whose
+ * header row matches) or a .csv file. Replaces the former Google Sheets reader so importing needs
+ * no Google authorisation; a sheet exported from Google Sheets as .xlsx works unchanged.
+ */
+export async function readNameImportFile(file: File, kind: NameKind) {
+  if (!file.size || file.size > 5 * 1024 * 1024) throw Error('เลือกไฟล์ขนาดไม่เกิน 5 MB');
   const config = nameSheets[kind];
-  const metadata = await get<{ sheets?: { properties?: { sheetId: number; title: string } }[] }>(
-    '?fields=sheets.properties',
-  );
-  const tabs = (metadata.sheets ?? []).flatMap((tab) => (tab.properties ? [tab.properties] : []));
-  const tab =
-    sheetId === undefined
-      ? tabs.find((item) => item.title.trim() === config.tab)
-      : tabs.find((item) => item.sheetId === sheetId);
-  if (!tab) throw Error(`ไม่พบแท็บ ${config.tab} ในไฟล์ตามลิงก์`);
-  const range = `'${tab.title.replace(/'/g, "''")}'!A1:Z20001`;
-  const payload = await get<{ values?: unknown[][] }>(
-    `/values/${encodeURIComponent(range)}?valueRenderOption=FORMATTED_VALUE`,
-  );
-  if (payload.values !== undefined && !payload.values.every(Array.isArray))
-    throw Error('Google Sheets ส่งข้อมูลไม่ถูกต้อง');
-  const rows = parseNameRows(kind, payload.values ?? []);
-  if (!rows.length) throw Error(`ไม่มีข้อมูลในแท็บ ${tab.title}`);
-  return { rows, title: tab.title };
+  const bytes = await readBlobBytes(file);
+  const lower = file.name.toLowerCase();
+  let table: unknown[][], title: string;
+  if (lower.endsWith('.csv')) {
+    table = parseSurveyCsv(new TextDecoder('utf-8', { fatal: true }).decode(bytes), 20001);
+    title = config.tab;
+  } else if (lower.endsWith('.xlsx')) {
+    validateWorkbookArchive(bytes);
+    const {
+      default: readWorkbook,
+      readSheet,
+      SheetNotFoundError,
+    } = await import('read-excel-file/universal');
+    const input = new Uint8Array(bytes).slice().buffer;
+    try {
+      table = await readSheet(input, config.tab);
+      title = config.tab;
+    } catch (error) {
+      if (!(error instanceof SheetNotFoundError)) throw error;
+      // A renamed tab is accepted only when exactly one sheet carries the expected header.
+      const matches = (await readWorkbook(input)).filter(({ data }) =>
+        (data[0] ?? []).some((cell) =>
+          (config.name as readonly string[]).includes(String(cell ?? '').trim()),
+        ),
+      );
+      if (matches.length > 1)
+        throw Error(`พบหลายชีตที่มีคอลัมน์ ${config.name[0]} กรุณาตั้งชื่อชีตเป็น ${config.tab}`);
+      if (!matches.length) throw Error(`ไม่พบแท็บ ${config.tab} ในไฟล์`);
+      table = matches[0].data;
+      title = matches[0].sheet;
+    }
+  } else throw Error('รองรับไฟล์ .csv หรือ .xlsx เท่านั้น');
+  const rows = parseNameRows(kind, table);
+  if (!rows.length) throw Error(`ไม่มีข้อมูลในแท็บ ${title}`);
+  return { rows, title };
+}
+
+/** A one-tab template with the columns the reader expects; the ลำดับ column is not stored. */
+export async function createNameWorkbook(kind: NameKind): Promise<Blob> {
+  const config = nameSheets[kind];
+  const { default: write } = await import('write-excel-file/universal');
+  const cell = (value: string) => ({ value, type: String, format: '@' });
+  const header = ['ลำดับ', config.name[0], config.code].map((value) => ({
+    ...cell(value),
+    fontWeight: 'bold' as const,
+    backgroundColor: '#244D3C',
+    textColor: '#FFFFFF',
+  }));
+  const data: SheetData = [header];
+  // Fully blank rows: a row with only a sequence number must not count as data.
+  for (let index = 0; index < 50; index++) data.push([cell(''), cell(''), cell('')]);
+  return write([
+    {
+      sheet: config.tab,
+      data,
+      columns: [{ width: 10 }, { width: 42 }, { width: 30 }],
+    },
+  ]).toBlob();
 }

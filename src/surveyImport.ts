@@ -4,7 +4,7 @@ import { calculateSurvey, surveyTable } from './surveying';
 import { readBlobBytes } from './files';
 import { reportCsv } from './reports';
 
-export function parseSurveyCsv(text: string): string[][] {
+export function parseSurveyCsv(text: string, maxRows = 2501): string[][] {
   if (text.length > 5 * 1024 * 1024) throw Error('ไฟล์สำรวจเกิน 5 MB');
   const rows: string[][] = [];
   let row: string[] = [],
@@ -20,7 +20,7 @@ export function parseSurveyCsv(text: string): string[][] {
     finishCell();
     if (row.some((value) => value.trim())) rows.push(row);
     row = [];
-    if (rows.length > 2501) throw Error('นำเข้าได้ไม่เกิน 2,500 จุด');
+    if (rows.length > maxRows) throw Error(`นำเข้าได้ไม่เกิน ${maxRows - 1} แถว`);
   };
   text = text.replace(/^\uFEFF/, '');
   for (let i = 0; i < text.length; i++) {

@@ -809,7 +809,7 @@ export default function App({
                   aria-controls="fleet-import"
                   onClick={() => setImportOpen((value) => !value)}
                 >
-                  <RefreshCw size={16} aria-hidden="true" /> นำเข้า / ซิงก์ Google Sheets
+                  <RefreshCw size={16} aria-hidden="true" /> นำเข้ารถ Excel
                 </button>
               </div>
             )}

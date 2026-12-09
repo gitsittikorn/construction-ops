@@ -1,17 +1,14 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import NameImportPanel from '../NameImportPanel';
-import { applyNameImport, parseNameRows, planNameImport, readNameSheet } from '../nameImport';
+import {
+  applyNameImport,
+  createNameWorkbook,
+  nameSheets,
+  parseNameRows,
+  planNameImport,
+  readNameImportFile,
+} from '../nameImport';
 import { emptyData, type Data } from '../models';
-
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), identity: { uid: 'owner', email: 'a@b.c' } }));
-vi.mock('../firebase', () => ({ getSessionIdentity: () => mocks.identity }));
-vi.mock('../drive', () => ({ loadGoogleIdentity: async () => {} }));
-vi.mock('../googleSheetsAuth', () => ({
-  requestSheetsToken: mocks.auth,
-  verifySheetsAccount: async () => {},
-}));
-beforeEach(() => mocks.auth.mockReset().mockResolvedValue({ token: 'token' }));
-afterEach(() => vi.unstubAllGlobals());
 
 // Fictitious names in the layout of the two tabs.
 const sources = [
@@ -26,17 +23,6 @@ const soils = [
   ['', '1', 'ดินถม'],
   ['', '2', 'หิน 3/4'],
 ];
-const book = (title: string, values: unknown[][]) =>
-  vi.fn(
-    async (url: string) =>
-      new Response(
-        JSON.stringify(
-          url.includes('fields=')
-            ? { sheets: [{ properties: { sheetId: 7, title } }] }
-            : { values },
-        ),
-      ),
-  );
 
 it('reads both layouts, ignoring blank rows and tidying spaces', () => {
   expect(parseNameRows('source', sources).map((row) => row.name)).toEqual(['บ่อหนึ่ง', 'บ่อ สอง']);
@@ -82,15 +68,64 @@ it('renames only by code and writes nothing when a row is wrong or the data move
   expect(planNameImport('source', [{ row: 2, id: '', name: '' }], [])[0].action).toBe('error');
 });
 
-it('finds the tab by its name and reports a missing tab or a refused request', async () => {
-  vi.stubGlobal('fetch', book('ชนิดดิน', soils));
-  expect((await readNameSheet('token', 'abc', 'soilType')).rows).toHaveLength(2);
-  await expect(readNameSheet('token', 'abc', 'source')).rejects.toThrow('ไม่พบแท็บ แหล่งดิน');
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => new Response('', { status: 403 })),
+async function workbook(sheets: { sheet: string; rows: (string | number)[][] }[]) {
+  const write = (await import('write-excel-file/universal')).default;
+  return new File(
+    [
+      await write(
+        sheets.map(({ sheet, rows }) => ({
+          sheet,
+          data: rows.map((row) => row.map((value) => ({ value, type: String, format: '@' }))),
+        })),
+      ).toBlob(),
+    ],
+    'names.xlsx',
+    { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
   );
-  await expect(readNameSheet('token', 'abc', 'source')).rejects.toThrow('ไม่อนุญาต');
+}
+
+it('reads an xlsx by its tab name, matches one renamed tab by header and refuses ambiguity', async () => {
+  const tab = nameSheets.soilType.tab;
+  const file = await workbook([{ sheet: tab, rows: soils }]);
+  const result = await readNameImportFile(file, 'soilType');
+  expect(result.title).toBe('ชนิดดิน');
+  expect(result.rows.map((row) => row.name)).toEqual(['ดินถม', 'หิน 3/4']);
+
+  const renamed = await workbook([{ sheet: 'ข้อมูล', rows: soils }]);
+  expect((await readNameImportFile(renamed, 'soilType')).title).toBe('ข้อมูล');
+
+  const missing = await workbook([
+    {
+      sheet: 'อื่น',
+      rows: [
+        ['หัวอื่น', 'ๆ'],
+        ['a', 'b'],
+      ],
+    },
+  ]);
+  await expect(readNameImportFile(missing, 'soilType')).rejects.toThrow('ไม่พบแท็บ ชนิดดิน');
+
+  const ambiguous = await workbook([
+    { sheet: 'หนึ่ง', rows: soils },
+    { sheet: 'สอง', rows: soils },
+  ]);
+  await expect(readNameImportFile(ambiguous, 'soilType')).rejects.toThrow('พบหลายชีต');
+});
+
+it('reads a CSV, rejects other formats and reports an empty generated template', async () => {
+  const csv = new File(['﻿รหัสแหล่งดิน,ลำดับ,แหล่งดิน\r\n,1,บ่อหนึ่ง\r\n,2,บ่อสอง\r\n'], 's.csv', {
+    type: 'text/csv',
+  });
+  const result = await readNameImportFile(csv, 'source');
+  expect(result.title).toBe('แหล่งดิน');
+  expect(result.rows).toHaveLength(2);
+  await expect(
+    readNameImportFile(new File(['x'], 'names.txt', { type: 'text/plain' }), 'source'),
+  ).rejects.toThrow('รองรับไฟล์ .csv หรือ .xlsx เท่านั้น');
+  const template = new File([await createNameWorkbook('source')], 'template.xlsx', {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  await expect(readNameImportFile(template, 'source')).rejects.toThrow('ไม่มีข้อมูล');
 });
 
 function Harness() {
@@ -107,18 +142,24 @@ function Harness() {
   );
 }
 
-it('previews before writing and shows a connection error without data', async () => {
-  vi.stubGlobal('fetch', book('แหล่งดิน', sources));
+it('previews a chosen file before writing and shows a header error without data', async () => {
   render(<Harness />);
-  await vi.waitFor(() => expect(screen.getByRole('textbox', { hidden: true })).not.toHaveValue(''));
-  const read = () =>
-    fireEvent.click(screen.getByRole('button', { name: 'อ่านแหล่งดินจากชีต', hidden: true }));
-  read();
+  const input = screen.getByLabelText('เลือกไฟล์แหล่งดิน');
+  fireEvent.change(input, {
+    target: {
+      files: [
+        new File(['﻿รหัสแหล่งดิน,ลำดับ,แหล่งดิน\r\n,1,บ่อหนึ่ง\r\n'], 'sources.csv', {
+          type: 'text/csv',
+        }),
+      ],
+    },
+  });
   expect(await screen.findByText('บ่อหนึ่ง')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'ยืนยันนำเข้าแหล่งดิน', hidden: true }));
-  expect(await screen.findByText(/นำเข้าแหล่งดินสำเร็จ เพิ่ม 2/)).toBeInTheDocument();
-  mocks.auth.mockRejectedValueOnce(Error('ปิดหน้าต่าง Google'));
-  read();
-  expect(await screen.findByRole('alert', { hidden: true })).toHaveTextContent('ปิดหน้าต่าง');
-  expect(screen.queryByRole('table', { hidden: true })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'ยืนยันนำเข้าแหล่งดิน' }));
+  expect(await screen.findByText(/นำเข้าแหล่งดินสำเร็จ เพิ่ม 1/)).toBeInTheDocument();
+  fireEvent.change(input, {
+    target: { files: [new File(['﻿ชื่อ,หมายเหตุ\r\nx,y\r\n'], 'bad.csv', { type: 'text/csv' })] },
+  });
+  expect(await screen.findByRole('alert')).toHaveTextContent('ไม่พบคอลัมน์ แหล่งดิน');
+  expect(screen.queryByRole('table')).toBeNull();
 });

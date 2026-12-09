@@ -1,24 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { connectionMessage } from './async';
-import { loadGoogleIdentity } from './drive';
-import { getSessionIdentity } from './firebase';
-import { requestSheetsToken, verifySheetsAccount } from './googleSheetsAuth';
 import {
   applyNameImport,
+  createNameWorkbook,
   nameSheets,
   planNameImport,
-  readNameSheet,
+  readNameImportFile,
   type NameKind,
   type NameRow,
 } from './nameImport';
-import {
-  defaultTruckSheetId,
-  loadTruckSheetSelection,
-  sheetsReadScope,
-  spreadsheetSelection,
-  spreadsheetUrl,
-} from './truckSheets';
-import { workspaceMatches } from './workspaceIdentity';
 import type { Data, Master } from './models';
 
 const actions = { create: 'เพิ่มใหม่', rename: 'เปลี่ยนชื่อ', skip: 'ข้าม', error: 'ผิดพลาด' };
@@ -35,28 +25,12 @@ export default function NameImportPanel({
   onChange: (change: (data: Data) => Data) => Promise<void>;
 }) {
   const config = nameSheets[kind];
-  const [link, setLink] = useState(''),
-    [busy, setBusy] = useState(false),
+  const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [rows, setRows] = useState<NameRow[] | null>(null),
     [snapshot, setSnapshot] = useState<Master[]>([]);
   const lock = useRef(false);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    // The same file as the truck sheet; the tab is found by its name.
-    void loadTruckSheetSelection(actor)
-      .then(({ id }) => {
-        if (alive.current) setLink(spreadsheetUrl(id || defaultTruckSheetId));
-      })
-      .catch(() => {
-        if (alive.current) setLink(spreadsheetUrl(defaultTruckSheetId));
-      });
-    return () => {
-      alive.current = false;
-    };
-  }, [actor]);
   const plan = rows ? planNameImport(kind, rows, data.masters) : [];
   const count = (action: keyof typeof actions) =>
     plan.filter((row) => row.action === action).length;
@@ -70,28 +44,36 @@ export default function NameImportPanel({
     try {
       await work();
     } catch (e) {
-      if (alive.current) setError(connectionMessage(e));
+      setError(connectionMessage(e));
     } finally {
       lock.current = false;
-      if (alive.current) setBusy(false);
+      setBusy(false);
     }
   }
-  const read = () =>
-    run(async () => {
+  async function read(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    await run(async () => {
       setRows(null);
-      const { id, sheetId } = spreadsheetSelection(link);
-      const sameAccount = () => alive.current && workspaceMatches(actor, getSessionIdentity()?.uid);
-      const user = getSessionIdentity();
-      if (!user || !sameAccount()) throw Error('กรุณาเข้าสู่ระบบ Google ก่อนนำเข้าจากชีต');
-      await loadGoogleIdentity();
-      const auth = await requestSheetsToken(user.email, sheetsReadScope);
-      await verifySheetsAccount(auth.token, user.email);
-      const source = await readNameSheet(auth.token, id, kind, sheetId);
-      if (!sameAccount()) return;
+      const source = await readNameImportFile(file, kind);
       setRows(source.rows);
       setSnapshot(structuredClone(data.masters));
       setNotice(`อ่านจากแท็บ “${source.title}” ${source.rows.length} รายการ ตรวจก่อนยืนยัน`);
     });
+  }
+  async function template() {
+    await run(async () => {
+      const blob = await createNameWorkbook(kind);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${config.tab}-template.xlsx`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice('ดาวน์โหลดไฟล์ตัวอย่างแล้ว กรอกข้อมูลในแท็บที่กำหนด');
+    });
+  }
   const confirm = () =>
     run(async () => {
       const summary = `นำเข้า${config.title}สำเร็จ เพิ่ม ${count('create')} เปลี่ยนชื่อ ${count('rename')} ข้าม ${count('skip')}`;
@@ -102,27 +84,31 @@ export default function NameImportPanel({
 
   return (
     <details className="panel padded">
-      <summary>นำเข้า{config.title}จาก Google Sheets</summary>
+      <summary>นำเข้า{config.title}จากไฟล์ Excel / CSV</summary>
       <div className="content-stack">
-        <label className="field">
-          <span>ลิงก์ Google Sheets ของ{config.title}</span>
-          <input
-            type="url"
-            value={link}
-            disabled={busy}
-            onChange={(event) => setLink(event.target.value)}
-          />
-          <small>ระบบอ่านแท็บชื่อ “{config.tab}” อย่างเดียว ไม่แก้ไขชีต</small>
-        </label>
+        <p>
+          อ่านแท็บ “{config.tab}” จากไฟล์ .xlsx (ไฟล์ Google Sheets ที่สั่งดาวน์โหลดเป็น .xlsx
+          ใช้ได้ทันที) หรือไฟล์ .csv ที่มีคอลัมน์ “{config.name[0]}” · ไม่มีการเชื่อมต่อ Google
+        </p>
         <div className="drive-actions">
           <button
             type="button"
             className="secondary"
-            disabled={busy || !link.trim()}
-            onClick={() => void read()}
+            disabled={busy}
+            onClick={() => void template()}
           >
-            อ่าน{config.title}จากชีต
+            ดาวน์โหลด Excel ตัวอย่าง
           </button>
+          <label className="field">
+            <span>เลือกไฟล์ .xlsx หรือ .csv</span>
+            <input
+              type="file"
+              accept=".xlsx,.csv"
+              disabled={busy}
+              aria-label={`เลือกไฟล์${config.title}`}
+              onChange={(event) => void read(event)}
+            />
+          </label>
         </div>
         {busy && <p role="status">กำลังประมวลผล…</p>}
         {error && (

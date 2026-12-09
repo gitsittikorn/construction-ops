@@ -38,7 +38,7 @@ test('truck details, team tags, XLSX export and reviewed import work together in
     await page.getByRole('button', { name: 'บันทึกข้อมูล', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
-  await page.getByRole('button', { name: 'นำเข้า / ซิงก์ Google Sheets', exact: true }).click();
+  await page.getByRole('button', { name: 'นำเข้ารถ Excel', exact: true }).click();
   await page
     .getByRole('combobox', { name: 'กรองแท็กทีม', exact: true })
     .selectOption({ label: 'ทีม A' });

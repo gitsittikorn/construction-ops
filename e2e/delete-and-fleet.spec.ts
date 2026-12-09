@@ -20,11 +20,11 @@ for (const viewport of [
       page.getByRole('button', { name: 'เพิ่มรถและคนขับ', exact: true }),
     ).toBeInViewport();
     const importToggle = page.getByRole('button', {
-      name: 'นำเข้า / ซิงก์ Google Sheets',
+      name: 'นำเข้ารถ Excel',
       exact: true,
     });
     await importToggle.click();
-    await expect(page.getByLabel('ลิงก์ Google Sheets สำหรับข้อมูลรถ')).toBeVisible();
+    await expect(page.getByLabel('นำเข้ารถ Excel (.xlsx)', { exact: true })).toBeVisible();
 
     const file = await writeExcel(
       [
