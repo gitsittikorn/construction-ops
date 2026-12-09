@@ -1,5 +1,9 @@
 # Roadmap progress — Construction Ops
 
+## Architecture review proposal — Drive/Sheets dependencies and the database - 09/12/2569
+
+Analysis-only checkpoint on `feat/operation-first-ui` (baseline `099cc39`): no application code, data or configuration was changed. A deep review of the Google Drive / Google Sheets dependencies and the database path, with three parallel read-only evidence sweeps (Drive dependency map, Sheets vs Excel/CSV capability matrix, incident-document root causes) plus direct reading of the sync core (`storage.ts`, `syncModel.ts`, `cloudSync.ts`, `firebase.ts`). Findings: Firestore + IndexedDB already are the single source of truth for all business records (the sync engine has no Drive coupling); Drive holds only evidence-file bytes after upload and is already off the recording critical path since UX-013; documented operational pain concentrates 3–6× around Drive/Sheets OAuth and the Drive-only Render backend rather than Firestore. Proposal (awaiting user approval): keep Firestore, close the backup-byte gap, replace Sheets import with the existing Excel path plus a small soil-name file reader, demote Drive to an optional read-only archive, then retire the Render backend — four phases with per-phase reconciliation, backup and rollback. Full document with architecture diagrams, option comparison, per-menu impact, risks and costs: [ARCHITECTURE_REVIEW_DATABASE_2026-12-09.md](ARCHITECTURE_REVIEW_DATABASE_2026-12-09.md).
+
 ## Trip-date calendar, backdating and daily summary grouping - 09/12/2569
 
 Two user requests on branch `feat/operation-first-ui` (baseline `6dbb546`). Desktop web only; physical Android remains deferred.
