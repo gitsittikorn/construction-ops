@@ -413,11 +413,28 @@ export function planTruckImport(
     const byId = source.id ? trucks.find((item) => item.id === source.id) : undefined;
     if (source.id && !byId) errors.push('รหัสรถไม่พบในบัญชีนี้ ให้เว้นว่างสำหรับเพิ่มรถใหม่');
     // Without a province on either side only a single registration match is usable.
+    // Parked twins (deactivated copies whose plate an active truck already uses) only
+    // carry sealed history: never match them and never let them conflict the row.
+    const parkedIds = new Set(
+      trucks
+        .filter(
+          (item) =>
+            item.active === false &&
+            trucks.some(
+              (twin) =>
+                twin.active !== false &&
+                twin.id !== item.id &&
+                plateKey(twin.name, twin.province) === plateKey(item.name, item.province),
+            ),
+        )
+        .map((item) => item.id),
+    );
     const candidates = trucks.filter(
       (item) =>
-        plateKey(item.name, item.province) === key ||
-        ((!item.province || !source.province) &&
-          plainPlate(item.name) === plainPlate(source.plate)),
+        !parkedIds.has(item.id) &&
+        (plateKey(item.name, item.province) === key ||
+          ((!item.province || !source.province) &&
+            plainPlate(item.name) === plainPlate(source.plate))),
     );
     if (!byId && candidates.length > 1)
       errors.push('พบทะเบียนเดิมหลายรายการ กรุณาใช้รหัสรถจากไฟล์ส่งออก');
@@ -425,7 +442,12 @@ export function planTruckImport(
     if (existing && targets.has(existing.id)) errors.push('มีหลายแถวอ้างถึงรถเดิมคันเดียวกัน');
     if (existing) targets.add(existing.id);
     if (
-      trucks.some((item) => item.id !== existing?.id && plateKey(item.name, item.province) === key)
+      trucks.some(
+        (item) =>
+          !parkedIds.has(item.id) &&
+          item.id !== existing?.id &&
+          plateKey(item.name, item.province) === key,
+      )
     )
       errors.push('ทะเบียนและจังหวัดชนกับรถคันอื่น');
     for (const tag of source.tags) {

@@ -62,16 +62,30 @@ export function validateExtendedMaster(record: Master, masters: Master[]) {
     )
       throw Error('มีชื่อแท็กนี้อยู่แล้ว');
   }
-  if (
-    record.kind === 'truck' &&
-    masters.some(
-      (item) =>
-        item.kind === 'truck' &&
-        item.id !== record.id &&
-        plateKey(item.name, item.province) === plateKey(record.name, record.province),
+  if (record.kind === 'truck') {
+    // A deactivated registration that an active truck already uses (a parked twin kept
+    // only for sealed history) must not block the active one. A lone deactivated
+    // registration still claims its plate, so it keeps preventing parallel duplicates.
+    const parked = (item: Master) =>
+      item.active === false &&
+      masters.some(
+        (twin) =>
+          twin.kind === 'truck' &&
+          twin.active !== false &&
+          twin.id !== item.id &&
+          plateKey(twin.name, twin.province) === plateKey(item.name, item.province),
+      );
+    if (
+      masters.some(
+        (item) =>
+          item.kind === 'truck' &&
+          item.id !== record.id &&
+          (item.active !== false || !parked(item)) &&
+          plateKey(item.name, item.province) === plateKey(record.name, record.province),
+      )
     )
-  )
-    throw Error('ทะเบียนรถและจังหวัดนี้มีอยู่แล้ว');
+      throw Error('ทะเบียนรถและจังหวัดนี้มีอยู่แล้ว');
+  }
   const previous = masters.find((item) => item.id === record.id);
   if (new Set(record.tagIds ?? []).size !== (record.tagIds ?? []).length)
     throw Error('แท็กซ้ำในรายการ');

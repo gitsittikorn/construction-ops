@@ -1,5 +1,33 @@
 # Bug tracker
 
+## BUG-025 (High data, cleaned + follow-up fixed) - 2026-12-10: fleet import had created 64 duplicate truck groups; a deactivated history copy then locked its active twin
+
+Real local data (โหมดใช้ในเครื่อง): 136 trucks with 64 duplicate plate groups, created by a fleet
+Excel import on 3/11/2569 00:16 — five weeks before the import rewrite of 28/11/2569 (BUG-018–022;
+BUG-020 "a blank province created a second truck" was the creating path). Cleanup on 9–10/12/2569
+used a temporary same-origin page (public/truck-check.html, deleted after use) that only called the
+app's own guarded APIs — `deleteRecord` (usage checks + audit + tombstones), `saveMaster` field
+merges and `saveTrip` trip re-pointing, each group in one atomic `updateData` transaction — with a
+mandatory local backup before any write and ambiguity rules by explicit user instruction. Result:
+63 groups merged and deleted; the last group (80-4114) carried sealed history (2 trips were moved
+to the keeper, but 3 daily/evidence/finance records and 1 attached file still referenced the
+duplicate), so it was resolved by deactivating the duplicate (active=false plus audit entries)
+while keeping every sealed record untouched.
+
+**Follow-up defect found during the cleanup and fixed in this change:** the duplicate-plate rules
+in `validateExtendedMaster` and `planTruckImport` counted ANY same plate+province truck, including
+a deactivated history copy. After the deactivation above, the active 80-4114 could no longer be
+saved at all (`ทะเบียนรถและจังหวัดนี้มีอยู่แล้ว`) and a fleet re-import containing that plate
+errored (`ชนกับรถคันอื่น`). Fix: only a _parked twin_ — a deactivated copy whose plate an active
+truck already uses — is exempt from matching and duplicate checks; a lone deactivated registration
+still owns its plate, so normal imports and reactivation keep their old behaviour. Cloud claim keys
+(`truck:<plateKey>`) are unchanged: both records already exist in Firestore and no new claims are
+created. Regression: src/test/truckImport.test.ts (parked twin never blocks edit/import/create;
+lone deactivated registration still matched; exported-id rows against a parked copy still conflict).
+Gate (10/12/2569, `npm run check` exit 0): format, lint, typecheck, unit 390/390 (71 files), Rules
+15/15, build, HTTP smoke, E2E 78/78. Real-data cleanup verified in the user's browser by the user;
+the fix itself tested on seeded data only.
+
 ## UX-014 (Medium, fixed) - 2026-12-09: Drive page demanded a manual connect the login sync had already done
 
 Found while answering why the login sync reports ซิงก์สำเร็จ yet การตั้งค่า → ซิงก์และสำรองข้อมูล still asks to connect first. The login-time auto-sync (`a6ee6d7`) saves its Drive session after authorizing, but DrivePanel read the session only at mount, with no listener for later saves. Opening the sync page around login — or hiding the sync modal mid-run and navigating there — left the page on "เชื่อมต่อ Google Drive ก่อนใช้งาน" even after the sync succeeded, and it stayed that way until a manual connect. Most visible in the current frontend-only configuration (Drive backend disabled in `.env.local` since 08/12/2569), where no silent renewal exists; with the backend enabled the panel already renews on its own. Reproduced in isolation before the fix: panel mounted without a session, a later `saveDriveSession` left the dialog open. Fix: `saveDriveSession` dispatches `construction-drive-session-changed`, and an open DrivePanel adopts a valid session for the same owner and Firebase identity — expired sessions are ignored and the panel's own connect/renew paths (guarded by the upload lock) are unchanged. Regression: src/test/DrivePanel.test.tsx (adoption closes the dialog without a new OAuth; an expired late session is not adopted). Gate: see the progress entry of 2026-12-09. Separately noted for the user: a Google access token lives under an hour and the session is tab-scoped by design, so after expiry a manual connect is still expected until the backend is re-enabled.
