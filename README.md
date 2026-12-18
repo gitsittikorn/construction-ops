@@ -1,5 +1,12 @@
 # Khok Kloi Backhoe Engineering · Construction Operations
 
+## เว็บไซต์ Production
+
+- เปิดใช้งานที่ [Firebase Hosting](https://khok-kloi-backhoe-engineering.web.app/) (URL หลัก)
+- URL สำรองของ Firebase: https://khok-kloi-backhoe-engineering.firebaseapp.com/
+- URL GitHub Pages เดิม (`https://gitsittikorn.github.io/construction-ops/`) ตอบ HTTP 404 ณ 2026-12-18 และไม่ใช่ Production สำหรับ Google login
+- การ push เข้า `main` ไม่ได้ deploy Firebase Hosting อัตโนมัติ ดูวิธี build และเผยแพร่ที่ [Roadmap progress](docs/ROADMAP_PROGRESS.md)
+
 ## การทำงานต่อทุก Codex session
 
 อ่าน [AGENTS.md](AGENTS.md), [Master Roadmap Phase 0–8](docs/MASTER_ROADMAP.md),
