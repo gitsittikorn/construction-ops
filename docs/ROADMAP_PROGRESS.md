@@ -1,5 +1,9 @@
 # Roadmap progress — Construction Ops
 
+## Production availability checkpoint - 2026-12-18 (Asia/Bangkok)
+
+User reported inability to open the website and authorized investigation, fixes, push and deployment. Remote main baseline `760d818e8d610da09d90e2a8c46e037029dc4c0a`. Anonymous HTTP probes: Firebase Hosting at `https://khok-kloi-backhoe-engineering.web.app/` and its `.firebaseapp.com` alias both 200; historical GitHub Pages URL returns 404. A live browser rendered the Production Google sign-in button with no application console errors; clicking it opened the Google Accounts sign-in page. The live bundle was `index-BiCy5f6p.js`, which differs from the previous documented bundle; exact deployed revision is NOT VERIFIED. Render `/health` returned 200 with expected service JSON; production-origin OPTIONS `/api/drive/session` returned 204 with the expected origin and authorization/content-type/x-requested-with/x-company-id headers. Signed-in company permissions, Firestore sync, Drive and physical devices NOT VERIFIED. A local Git clone failed TLS certificate validation; no local build or `npm run check` was performed. This is a documentation-only checkpoint and URL clarification, not an application fix or phase acceptance. No Firebase deployment, Rules change, backend rollout or production-data mutation: the live login path is available and Firebase deployment credentials are not present in this environment. Next: reproduce the user's exact failing URL, error or signed-in operation before changing app code or redeploying.
+
 ## Web app deployment of 96dc603 - 2026-11-29
 
 User instruction: commit, push and deploy. main fast-forwarded; built with --base=/ and published to Firebase Hosting only (Rules unchanged). Without signing in: HTTP 200, bundle index-BGg8ODeQ.js, sign-in button, no page errors, new report code in the live bundle. NOT VERIFIED: signed-in reports and printed output.
