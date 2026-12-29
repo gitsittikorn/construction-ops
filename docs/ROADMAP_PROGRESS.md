@@ -1,5 +1,9 @@
 # Roadmap progress — Construction Ops
 
+## Production deployment of photos in the database - 2026-12-29
+
+User instruction: merge into main, push and deploy. main fast-forwarded to ee8e29a and pushed. Firestore rules and indexes deployed first, then Hosting (first production release without Google Drive). Anonymous probe: index-BwRCCOj6.js, sign-in button, no page errors. NOT VERIFIED: signed-in photo upload and download on the real project, one-time recovery of Drive-only files.
+
 ## Photos in the database - 2026-12-29
 
 User request on branch features/photo-in-database: keep photos in Firestore instead of Google Drive. Photos are reduced to at most 1600 px JPEG, stored as Bytes in users/{company}/photos/{id} (create only, company members, 900,000 byte limit), sent after their records and fetched on another device only when that truck is opened. Full npm run check (PowerShell) exit 0: frontend 412/412, Rules 15/15, integration 16/16, browser 80/80. Edge check with synthetic 3840x2160 pictures: 2.0-6.6 MB became 546-573 KB. NOT deployed: needs Firestore Rules and indexes together with Hosting. NOT VERIFIED: real project, real camera photos, phone, second physical device. Deleting a project or record does not delete its stored photos.
