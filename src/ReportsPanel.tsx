@@ -16,8 +16,14 @@ import {
   printDocument,
   downloadBlob,
   reportMetadata,
+  tripCsv,
+  tripHeading,
+  tripProjects,
+  printableTripReport,
   type ReportType,
 } from './reports';
+import { tripReport, type TripReport } from './teamReport';
+import TripReportView from './TripReportView';
 
 export default function ReportsPanel({
   data,
@@ -40,9 +46,12 @@ export default function ReportsPanel({
   } catch (e) {
     problem = (e as Error).message;
   }
-  let table: (string | number)[][] = [[]];
+  let table: (string | number)[][] = [[]],
+    pivot: TripReport | undefined;
+  const daily = type === 'daily';
   try {
-    table = reportTable(data, rows, type, includeEvidence, showMoney);
+    if (daily) pivot = tripReport(data, rows, showMoney);
+    else table = reportTable(data, rows, type, includeEvidence, showMoney);
   } catch (e) {
     problem ||= (e as Error).message;
   }
@@ -209,61 +218,58 @@ export default function ReportsPanel({
           </label>
         </div>
       </details>
-      <label className="checkbox-label">
-        <input
-          type="checkbox"
-          checked={includeEvidence}
-          onChange={(event) => setIncludeEvidence(event.target.checked)}
-        />
-        แนบเลขอ้างอิงหลักฐาน
-      </label>
-      <div className="report-summary" aria-label="ยอดสรุปรายงาน">
-        <article>
-          <span>เที่ยวทั้งหมด</span>
-          <strong>
-            {totals.trips.toLocaleString('th-TH')} <small>เที่ยว</small>
-          </strong>
-        </article>
-        <article>
-          <span>ปริมาตรที่คำนวณได้</span>
-          <strong>
-            {totals.volume.toLocaleString('th-TH')} <small>m³</small>
-          </strong>
-        </article>
-        <article>
-          <span>เที่ยวที่ยืนยันแล้ว</span>
-          <strong>
-            {totals.verifiedTrips.toLocaleString('th-TH')} <small>เที่ยว</small>
-          </strong>
-        </article>
-      </div>
-      <p className="report-context">
-        ยังไม่ทราบความจุ {totals.unknownVolumeTrips.toLocaleString('th-TH')} เที่ยว · ยืนยันแล้ว{' '}
-        {totals.verifiedVolume.toLocaleString('th-TH')} m³
-      </p>
-      <details className="explanation">
-        <summary>อ่านยอดรายงานอย่างไร</summary>
-        <p>
-          ปริมาตรในรายงานนี้คือดินหลวมที่ส่งตาม snapshot รถ ไม่ใช่ถมแน่นหรือปริมาตรตามแบบ
-          สัปดาห์เริ่มวันจันทร์ถึงอาทิตย์ และรวมเฉพาะวันที่อยู่ในตัวกรอง
-        </p>
-        <p>
-          เที่ยวเดิมที่ไม่มี snapshot ความจุจะไม่ถูกเดาปริมาตร และไม่ถูกนับเป็นยอดยืนยัน
-          ยอดจากวันทำงานและบันทึกรายเที่ยวแสดงที่มาแยกกัน
-        </p>
-        {type === 'verification' && (
-          <p>
-            รายงานตรวจยอดรวมต่อรถต่อวันตามความจุรายเที่ยว หากกรองเหลือบางเที่ยวของรถ
-            จะไม่เปรียบเทียบกับยอดรายงานทั้งคัน
+      {!daily && (
+        <>
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={includeEvidence}
+              onChange={(event) => setIncludeEvidence(event.target.checked)}
+            />
+            แนบเลขอ้างอิงหลักฐาน
+          </label>
+          <div className="report-summary" aria-label="ยอดสรุปรายงาน">
+            <article>
+              <span>เที่ยวทั้งหมด</span>
+              <strong>
+                {totals.trips.toLocaleString('th-TH')} <small>เที่ยว</small>
+              </strong>
+            </article>
+            <article>
+              <span>ปริมาตรที่คำนวณได้</span>
+              <strong>
+                {totals.volume.toLocaleString('th-TH')} <small>m³</small>
+              </strong>
+            </article>
+            <article>
+              <span>เที่ยวที่ยืนยันแล้ว</span>
+              <strong>
+                {totals.verifiedTrips.toLocaleString('th-TH')} <small>เที่ยว</small>
+              </strong>
+            </article>
+          </div>
+          <p className="report-context">
+            ยังไม่ทราบความจุ {totals.unknownVolumeTrips.toLocaleString('th-TH')} เที่ยว · ยืนยันแล้ว{' '}
+            {totals.verifiedVolume.toLocaleString('th-TH')} m³
           </p>
-        )}
-      </details>
-      {type === 'team' && (
-        <p className="report-context">
-          ตัวเลขใต้วันที่คือจำนวนเที่ยว เที่ยวที่ไม่ได้ระบุทีมจะใช้แท็กของรถเมื่อรถมีแท็กเดียว
-          {showMoney &&
-            ' ค่าเที่ยวคิดจากเรต “ค่ารถ” ในเมนูการเงิน ยอดเงินไม่รวมเที่ยวที่ยังไม่มีเรต'}
-        </p>
+          <details className="explanation">
+            <summary>อ่านยอดรายงานอย่างไร</summary>
+            <p>
+              ปริมาตรในรายงานนี้คือดินหลวมที่ส่งตาม snapshot รถ ไม่ใช่ถมแน่นหรือปริมาตรตามแบบ
+              สัปดาห์เริ่มวันจันทร์ถึงอาทิตย์ และรวมเฉพาะวันที่อยู่ในตัวกรอง
+            </p>
+            <p>
+              เที่ยวเดิมที่ไม่มี snapshot ความจุจะไม่ถูกเดาปริมาตร และไม่ถูกนับเป็นยอดยืนยัน
+              ยอดจากวันทำงานและบันทึกรายเที่ยวแสดงที่มาแยกกัน
+            </p>
+            {type === 'verification' && (
+              <p>
+                รายงานตรวจยอดรวมต่อรถต่อวันตามความจุรายเที่ยว หากกรองเหลือบางเที่ยวของรถ
+                จะไม่เปรียบเทียบกับยอดรายงานทั้งคัน
+              </p>
+            )}
+          </details>
+        </>
       )}
       {(error || problem) && <p role="alert">{error || problem}</p>}
       <div className="operations-actions">
@@ -272,9 +278,14 @@ export default function ReportsPanel({
           disabled={!!problem}
           onClick={() =>
             downloadBlob(
-              new Blob([reportCsv(table, reportMetadata(data, type, filter))], {
-                type: 'text/csv;charset=utf-8',
-              }),
+              new Blob(
+                [
+                  pivot
+                    ? tripCsv(pivot, tripHeading(data, filter, rows))
+                    : reportCsv(table, reportMetadata(data, type, filter)),
+                ],
+                { type: 'text/csv;charset=utf-8' },
+              ),
               'daily-report.csv',
             )
           }
@@ -298,13 +309,15 @@ export default function ReportsPanel({
           onClick={() => {
             try {
               printDocument(
-                printableReport(
-                  reportTypes[type],
-                  table,
-                  `${subtitle} · ${reportMetadata(data, type, filter)
-                    .map(([key, value]) => `${key}: ${value}`)
-                    .join(' · ')}`,
-                ),
+                pivot
+                  ? printableTripReport(pivot, tripHeading(data, filter, rows))
+                  : printableReport(
+                      reportTypes[type],
+                      table,
+                      `${subtitle} · ${reportMetadata(data, type, filter)
+                        .map(([key, value]) => `${key}: ${value}`)
+                        .join(' · ')}`,
+                    ),
               );
             } catch (e) {
               setError((e as Error).message);
@@ -314,57 +327,65 @@ export default function ReportsPanel({
           พิมพ์ / บันทึกรายงาน PDF A4
         </button>
       </div>
-      <p className="table-scroll-hint">
-        เลื่อนตารางซ้าย–ขวาเพื่อดูทุกคอลัมน์ หรือกดที่ตารางแล้วใช้ปุ่มลูกศร
-      </p>
-      <div
-        className="table-scroll"
-        role="region"
-        aria-label="ตารางรายงาน เลื่อนดูคอลัมน์เพิ่มเติม"
-        tabIndex={0}
-      >
-        <table>
-          <thead>
-            <tr>
-              {table[0].map((v, i) => (
-                <th key={i}>{v}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {!visible.length && (
-              <tr>
-                <td colSpan={table[0].length} className="empty-results">
-                  ยังไม่พบรายการในช่วงที่เลือก ลองเปลี่ยนวันที่หรือกดล้างตัวกรองรายงาน
-                </td>
-              </tr>
-            )}
-            {visible.map((row, i) => (
-              <tr key={i}>
-                {row.map((v, j) => (
-                  <td key={j}>
-                    {table[0][j] === 'สถานะ' && typeof v === 'string'
-                      ? v.replace(
-                          /^(PENDING|MATCHED|MISMATCHED|VERIFIED|REOPENED)\b/,
-                          (state) => verificationLabels[state] ?? state,
-                        )
-                      : v}
-                  </td>
+      {pivot && <TripReportView report={pivot} title={tripProjects(data, filter, rows)} />}
+      {!daily && (
+        <>
+          <p className="table-scroll-hint">
+            เลื่อนตารางซ้าย–ขวาเพื่อดูทุกคอลัมน์ หรือกดที่ตารางแล้วใช้ปุ่มลูกศร
+          </p>
+          <div
+            className="table-scroll"
+            role="region"
+            aria-label="ตารางรายงาน เลื่อนดูคอลัมน์เพิ่มเติม"
+            tabIndex={0}
+          >
+            <table>
+              <thead>
+                <tr>
+                  {table[0].map((v, i) => (
+                    <th key={i}>{v}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {!visible.length && (
+                  <tr>
+                    <td colSpan={table[0].length} className="empty-results">
+                      ยังไม่พบรายการในช่วงที่เลือก ลองเปลี่ยนวันที่หรือกดล้างตัวกรองรายงาน
+                    </td>
+                  </tr>
+                )}
+                {visible.map((row, i) => (
+                  <tr key={i}>
+                    {row.map((v, j) => (
+                      <td key={j}>
+                        {table[0][j] === 'สถานะ' && typeof v === 'string'
+                          ? v.replace(
+                              /^(PENDING|MATCHED|MISMATCHED|VERIFIED|REOPENED)\b/,
+                              (state) => verificationLabels[state] ?? state,
+                            )
+                          : v}
+                      </td>
+                    ))}
+                  </tr>
                 ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="pagination" aria-label="หน้ารายงาน">
-        <button disabled={page === 0} onClick={() => setPage(page - 1)}>
-          หน้าก่อนหน้า
-        </button>
-        <span> หน้า {page + 1} </span>
-        <button disabled={(page + 1) * 100 >= table.length - 1} onClick={() => setPage(page + 1)}>
-          หน้าถัดไป
-        </button>
-      </div>
+              </tbody>
+            </table>
+          </div>
+          <div className="pagination" aria-label="หน้ารายงาน">
+            <button disabled={page === 0} onClick={() => setPage(page - 1)}>
+              หน้าก่อนหน้า
+            </button>
+            <span> หน้า {page + 1} </span>
+            <button
+              disabled={(page + 1) * 100 >= table.length - 1}
+              onClick={() => setPage(page + 1)}
+            >
+              หน้าถัดไป
+            </button>
+          </div>
+        </>
+      )}
     </section>
   );
 }

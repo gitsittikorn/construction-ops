@@ -4,8 +4,10 @@ import { truckTypes } from './masterData';
 import { dailySessions, verificationState, rowFingerprint } from './daily';
 import { dailyTripSegments } from './dailyTrips';
 import { validDate } from './daily';
+import { demoProjectId } from './demoProjectInfo';
 import type { SheetData } from 'write-excel-file/universal';
-import { teamOf, teamTable } from './teamReport';
+import { cellText, shortThaiDate, teamOf, tripMatrix, tripReport } from './teamReport';
+import type { PivotBlock, PivotRow, TripReport } from './teamReport';
 
 export const reportTypes = {
   daily: 'เที่ยวรถรายวัน',
@@ -16,7 +18,6 @@ export const reportTypes = {
   source: 'สรุปแหล่งดิน',
   verification: 'ตรวจยอดประจำวัน',
   cumulative: 'ปริมาตรสะสม',
-  team: 'เที่ยวรถตามทีม',
   weekly: 'สรุปรายสัปดาห์',
   monthly: 'สรุปรายเดือน',
 } as const;
@@ -175,7 +176,9 @@ export function reportTable(
   includeEvidence = false,
   money = false,
 ): (string | number)[][] {
-  if (type === 'team') return teamTable(data, rows, money);
+  // The daily report is the team pivot; every other type keeps its flat table.
+  if (type === 'daily')
+    return tripMatrix(tripReport(data, rows, money)).map((row) => row.map((cell) => cell.v));
   const name = (id: string) => data.masters.find((m) => m.id === id)?.name ?? id;
   const project = (id: string) => data.projects.find((p) => p.id === id)?.name ?? id;
   if (type === 'verification') {
@@ -205,7 +208,7 @@ export function reportTable(
       };
     });
   }
-  if (type === 'daily' || type === 'verification')
+  if (type === 'verification')
     return [
       [
         'วันที่',
@@ -370,6 +373,11 @@ export async function reportWorkbook(
     money?: boolean;
   } = {},
 ) {
+  if (type === 'daily')
+    return tripWorkbook(
+      tripReport(data, rows, context.money ?? false),
+      tripHeading(data, context.filter ?? emptyReportFilter, rows, context.generatedAt),
+    );
   const { default: write } = await import('write-excel-file/universal');
   const table = reportTable(data, rows, type, context.includeEvidence, context.money),
     totals = reportTotals(rows);
@@ -387,8 +395,7 @@ export async function reportWorkbook(
     const index = table[0].indexOf(label);
     if (index >= 0) totalRow[index] = value;
   }
-  // The team table already carries its own team and grand totals.
-  if (type !== 'team') table.push(totalRow);
+  table.push(totalRow);
   const cells = (table: (string | number)[][]): SheetData =>
     table.map((r, i) =>
       r.map((value, column) => ({
@@ -441,6 +448,183 @@ export function printableReport(title: string, table: (string | number)[][], sub
     .slice(1)
     .map((r) => `<tr>${r.map((v) => `<td>${escapeHtml(v)}</td>`).join('')}</tr>`)
     .join('')}</tbody></table></body></html>`;
+}
+/** The chosen project, or every project that has trips in the report. */
+export function tripProjects(data: Data, filter: ReportFilter, rows: ReportRow[]) {
+  const ids = filter.project ? [filter.project] : [...new Set(rows.map((row) => row.project))];
+  const names = ids.map((id) => data.projects.find((p) => p.id === id)?.name ?? id);
+  return `โครงการ ${names.sort((a, b) => a.localeCompare(b, 'th')).join(', ') || 'ทั้งหมด'}`;
+}
+/** Context lines above an exported trip summary. */
+export function tripHeading(
+  data: Data,
+  filter: ReportFilter,
+  rows: ReportRow[],
+  generatedAt = new Date().toISOString(),
+) {
+  const name = (id: string) => data.masters.find((m) => m.id === id)?.name ?? id;
+  const date = (value: string, open: string) => (value ? shortThaiDate(value) : open);
+  const narrowed = [
+    filter.team && `ทีม ${name(filter.team)}`,
+    filter.truck && `รถ ${name(filter.truck)}`,
+    filter.driver && `คนขับ ${name(filter.driver)}`,
+    filter.source && `แหล่งดิน ${name(filter.source)}`,
+    filter.verification && (filter.verification === 'verified' ? 'ยืนยันแล้ว' : 'รอตรวจ'),
+  ].filter(Boolean);
+  return [
+    'สรุปเที่ยวรถรายวัน',
+    tripProjects(data, filter, rows),
+    filter.from || filter.to
+      ? `ช่วงวันที่ ${date(filter.from, 'วันแรกสุด')} ถึง ${date(filter.to, 'วันล่าสุด')}`
+      : 'ช่วงวันที่ ทุกวันที่',
+    ...(narrowed.length ? [`ตัวกรอง ${narrowed.join(' · ')}`] : []),
+    `สร้างเมื่อ ${new Date(generatedAt).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' })}`,
+    ...(rows.some((row) => row.project === demoProjectId) ? ['รายงานนี้มีข้อมูลสมมติ DEMO'] : []),
+  ];
+}
+export function tripCsv(report: TripReport, heading: string[] = []) {
+  return csv([
+    ...heading.map((line) => [line]),
+    ...tripMatrix(report).map((row) =>
+      row.map((cell) => (cell.plate ? `'${cell.v}` : String(cell.v))),
+    ),
+  ]);
+}
+const colors = { team: '#1155cc', total: '#c9daf8', money: '#f4cccc' };
+async function tripWorkbook(report: TripReport, heading: string[]) {
+  const { default: write } = await import('write-excel-file/universal');
+  const data: SheetData = heading.map((value) => [{ value, type: String }]);
+  const cell = (value: string | number, style: Record<string, unknown> = {}) => ({
+    borderStyle: 'thin' as const,
+    ...(typeof value === 'number'
+      ? {
+          value,
+          type: Number,
+          format: Number.isInteger(value) ? '#,##0' : '#,##0.00',
+          align: 'right' as const,
+        }
+      : { value, type: String, format: '@' }),
+    ...style,
+  });
+  let width = 4;
+  const push = (rows: PivotRow[], block: PivotBlock, tint: boolean) => {
+    for (const row of rows) {
+      let column = 0;
+      data.push(
+        row.flatMap((item) => {
+          const style = {
+            ...(tint && column === block.totalColumn ? { backgroundColor: colors.total } : {}),
+            ...(item.tone === 'money' ? { backgroundColor: colors.money } : {}),
+            ...(item.span ? { columnSpan: item.span, fontWeight: 'bold' as const } : {}),
+          };
+          column += item.span ?? 1;
+          return [cell(item.v, style), ...Array<null>((item.span ?? 1) - 1).fill(null)];
+        }),
+      );
+    }
+  };
+  for (const block of [...report.teams, ...(report.grand ? [report.grand] : [])]) {
+    width = Math.max(width, block.head.length);
+    data.push([]);
+    data.push([
+      cell(block.title, {
+        columnSpan: block.head.length,
+        backgroundColor: colors.team,
+        textColor: '#ffffff',
+        fontWeight: 'bold',
+      }),
+      ...Array<null>(block.head.length - 1).fill(null),
+    ]);
+    data.push(
+      block.head.map((value, column) =>
+        cell(value, {
+          fontWeight: 'bold',
+          align: 'center',
+          ...(column === block.totalColumn ? { backgroundColor: colors.total } : {}),
+        }),
+      ),
+    );
+    push([...block.body, ...block.foot], block, true);
+    if (block.summary.length) {
+      data.push([]);
+      push(block.summary, block, false);
+    }
+    data.push(...block.notes.map((value) => [{ value, type: String }]));
+  }
+  if (!report.teams.length) data.push([{ value: 'ไม่พบเที่ยวรถในช่วงที่เลือก', type: String }]);
+  data.push(...report.warnings.map((value) => [{ value, type: String }]));
+  const summary: SheetData = [
+    [cell('รายการ', { fontWeight: 'bold' }), cell('จำนวน', { fontWeight: 'bold' })],
+    [cell('จำนวนทีม'), cell(report.teamCount)],
+    [cell('จำนวนรถ'), cell(report.truckCount)],
+    [cell('จำนวนเที่ยวทั้งหมด'), cell(report.trips)],
+    ...(report.money
+      ? [[cell('ยอดค่าเที่ยวทั้งหมด (บาท)'), cell(report.amount ?? 'ยังไม่กำหนด')]]
+      : []),
+  ];
+  return write([
+    {
+      sheet: 'รายงาน',
+      data,
+      columns: Array.from({ length: width }, (_, index) => ({
+        width: [8, 14, 14, 18][index] ?? 13,
+      })),
+      orientation: 'landscape',
+    },
+    { sheet: 'สรุปยอด', data: summary, columns: [{ width: 36 }, { width: 20 }] },
+  ]).toBlob();
+}
+export function printableTripReport(report: TripReport, heading: string[]) {
+  const rows = (items: PivotRow[], block: PivotBlock, tint: boolean) =>
+    items
+      .map((row) => {
+        let column = 0;
+        const cells = row.map((cell) => {
+          const classes = [
+            typeof cell.v === 'number' ? 'num' : '',
+            tint && column === block.totalColumn ? 'total' : '',
+            cell.tone === 'money' ? 'money' : '',
+          ].join(' ');
+          column += cell.span ?? 1;
+          return `<td class="${classes}" colspan="${cell.span ?? 1}">${escapeHtml(cellText(cell.v))}</td>`;
+        });
+        return `<tr>${cells.join('')}</tr>`;
+      })
+      .join('');
+  const blocks = [...report.teams, ...(report.grand ? [report.grand] : [])];
+  // With many dates the date headers stand upright and money-by-date tables turn into lists, so a
+  // month still fits A4 landscape. Longer ranges also shrink rather than lose columns.
+  const wide = (block: PivotBlock) => block.head.length > 16;
+  const widest = Math.max(0, ...report.teams.map((block) => block.head.length));
+  const zoom = Math.max(0.4, Math.min(1, 1040 / (500 + widest * 20))).toFixed(2);
+  const turned = (items: PivotRow[]) =>
+    items[0].map((_, column) => items.map((row) => row[column]));
+  const plain = (items: PivotRow[]) =>
+    `<table class="pay"><tbody>${rows(items, { totalColumn: -1 } as PivotBlock, false)}</tbody></table>`;
+  const section = (block: PivotBlock) => {
+    const title = `<tr><th class="team" colspan="${block.head.length}">${escapeHtml(block.title)}</th></tr>`;
+    if (wide(block) && block === report.grand) {
+      const list = turned([block.head.map((v) => ({ v })), ...block.body, ...block.foot]);
+      return `<section><h2>${escapeHtml(block.title)}</h2>${plain(list)}</section>`;
+    }
+    const head = block.head
+      .map((value, column) => {
+        const upright = wide(block) && column >= 4 && column < block.totalColumn;
+        const className = column === block.totalColumn ? 'total' : upright ? 'upright' : '';
+        return `<th class="${className}">${escapeHtml(value)}</th>`;
+      })
+      .join('');
+    const pay = block.summary.length
+      ? plain(wide(block) ? turned(block.summary) : block.summary)
+      : '';
+    const notes = block.notes.map((note) => `<p>${escapeHtml(note)}</p>`).join('');
+    return `<section><table class="${wide(block) ? 'wide' : ''}"><thead>${title}<tr>${head}</tr></thead><tbody>${rows([...block.body, ...block.foot], block, true)}</tbody></table>${pay}${notes}</section>`;
+  };
+  const title = heading[0] ?? reportTypes.daily;
+  const style = `@page{size:A4 landscape;margin:10mm;@bottom-center{content:"หน้า " counter(page) " / " counter(pages)}}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font:12px Tahoma,"Noto Sans Thai",sans-serif;color:#111;margin:0}main{zoom:${zoom}}h1{font-size:18px;margin:0 0 4px}p{margin:4px 0}table{border-collapse:collapse;width:100%;margin-top:12px}table.pay{width:auto;margin-left:auto;break-inside:avoid}th,td{border:1px solid #555;padding:3px 5px;text-align:center}h2{font-size:14px;margin:12px 0 0}.wide th,.wide td{padding:2px}th.upright{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap}td.num{text-align:right}th.team{background:${colors.team};color:#fff;text-align:left;font-size:14px}.total{background:${colors.total}}.money{background:${colors.money}}thead{display:table-header-group}tr{break-inside:avoid}`;
+  return `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>${style}</style></head><body><h1>${escapeHtml(title)}</h1><p>${heading.slice(1).map(escapeHtml).join(' · ')}</p><main>${
+    blocks.map(section).join('') || '<p>ไม่พบเที่ยวรถในช่วงที่เลือก</p>'
+  }${report.warnings.map((note) => `<p>${escapeHtml(note)}</p>`).join('')}</main></body></html>`;
 }
 export function printDocument(html: string) {
   const target = window.open('', '_blank');

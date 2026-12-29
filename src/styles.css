@@ -2551,3 +2551,150 @@ tr.selected {
   border-color: #234b3b;
   color: white;
 }
+
+/* Spreadsheet-style trip summary. Only the table wrappers scroll, never the page. */
+.trip-summary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.trip-summary.with-money {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.workspace-main .trip-warning {
+  padding: 12px 16px;
+  background: #fff8e8;
+  border: 1px solid #d9c08b;
+  border-radius: 8px;
+  color: #70531c;
+}
+.trip-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.trip-block h3 {
+  margin: 0;
+  padding: 12px 16px;
+  background: #1155cc;
+  color: #fff;
+  border-radius: 8px;
+}
+.workspace-main .trip-scroll {
+  max-height: 70vh;
+  overflow: auto;
+}
+.workspace-main .trip-pay {
+  width: fit-content;
+  justify-self: end;
+}
+.trip-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+}
+.workspace-main .trip-table :is(th, td) {
+  padding: 8px 10px;
+  border: 0;
+  border-right: 1px solid #b7c2b9;
+  border-bottom: 1px solid #b7c2b9;
+  background: #fff;
+  color: #17251f;
+  text-align: center;
+  white-space: nowrap;
+}
+.workspace-main .trip-table td.num {
+  text-align: right;
+}
+.workspace-main .trip-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f1f4ef;
+}
+.workspace-main .trip-table tfoot td {
+  font-weight: 700;
+}
+.workspace-main .trip-table :is(th, td).total {
+  background: #c9daf8;
+}
+.workspace-main .trip-table td.money {
+  background: #f4cccc;
+  font-weight: 700;
+}
+.trip-table .pin {
+  position: sticky;
+  z-index: 1;
+}
+.workspace-main .trip-table thead th.pin {
+  z-index: 3;
+}
+.workspace-main .trip-table .pin-0 {
+  left: 0;
+  width: 56px;
+  min-width: 56px;
+  max-width: 56px;
+  padding-inline: 4px;
+}
+.workspace-main .trip-table .pin-1 {
+  left: 56px;
+  width: 100px;
+  min-width: 100px;
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.workspace-main .trip-table .pin-2 {
+  left: 156px;
+  width: 104px;
+  min-width: 104px;
+  max-width: 104px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.workspace-main .trip-table .pin-3 {
+  left: 260px;
+  min-width: 130px;
+}
+.trip-table .foot-label {
+  left: 0;
+}
+.trip-table .foot-rest {
+  left: 156px;
+}
+@media (max-width: 1100px) {
+  .trip-summary.with-money {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .trip-summary,
+  .trip-summary.with-money {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Narrow screens keep only the row number and plate in view. */
+  .workspace-main .trip-table td:is(.pin-2, .pin-3, .foot-rest) {
+    position: static;
+  }
+  .workspace-main .trip-table thead th:is(.pin-2, .pin-3) {
+    left: auto;
+    z-index: 2;
+  }
+}
+.project-rates {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  margin-block: 20px;
+}
+.project-rates fieldset {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.modal .project-rates form {
+  padding: 0;
+}

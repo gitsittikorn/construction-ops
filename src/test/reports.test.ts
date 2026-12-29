@@ -85,10 +85,11 @@ it('exports Thai XLSX with typed editable numeric cells and text plates, plus to
     blob = await reportWorkbook(value, rows, 'daily');
   const workbook = await readBlobBytes(blob);
   const sheet = await readSheet(workbook, 'รายงาน');
-  expect(sheet[0]).toContain('ทะเบียนรถ');
-  expect(sheet.slice(1).some((r) => r[7] === 5)).toBe(true);
+  const header = sheet.find((r) => r[0] === 'ลำดับ')!;
+  expect(header.slice(0, 6)).toEqual(['ลำดับ', 'ป้าย', 'จังหวัด', 'ชื่อเล่น', '06/11/69', 'รวม']);
+  expect(sheet.find((r) => r[1] === 'AB123')?.slice(4, 6)).toEqual([6, 6]);
   const summary = await readSheet(workbook, 'สรุปยอด');
-  expect(summary.find((r) => r[0] === 'เที่ยวรวม')?.[1]).toBe(6);
+  expect(summary.find((r) => r[0] === 'จำนวนเที่ยวทั้งหมด')?.[1]).toBe(6);
 });
 it('escapes CSV/HTML injection and keeps Thai BOM and plate text', () => {
   const csv = reportCsv([
@@ -220,15 +221,17 @@ it('exports optional evidence references without inventing them for legacy data 
   const value = data();
   const rows = reportRows(value, emptyReportFilter);
   rows[0].evidenceRefs = ['Evidence: evidence-test', 'Drive: private-id'];
-  const plain = reportTable(value, rows, 'daily');
-  const withEvidence = reportTable(value, rows, 'daily', true);
+  const plain = reportTable(value, rows, 'verification');
+  const withEvidence = reportTable(value, rows, 'verification', true);
+  // The pay summary never carries evidence references, even when asked.
+  expect(JSON.stringify(reportTable(value, rows, 'daily', true))).not.toContain('private-id');
   expect(plain[0]).not.toContain('เลขอ้างอิงหลักฐาน');
   expect(withEvidence[0].at(-1)).toBe('เลขอ้างอิงหลักฐาน');
   expect(withEvidence[1].at(-1)).toContain('private-id');
   expect(withEvidence[2].at(-1)).toBe('');
   expect(withEvidence[1].slice(0, -1)).toEqual(plain[1]);
   const workbook = await readBlobBytes(
-    await reportWorkbook(value, rows, 'daily', { includeEvidence: true }),
+    await reportWorkbook(value, rows, 'verification', { includeEvidence: true }),
   );
   expect((await readSheet(workbook, 'รายงาน'))[1].at(-1)).toContain('evidence-test');
   expect(reportTable(value, [], 'weekly')).toHaveLength(1);
@@ -307,35 +310,29 @@ it('shows the soil type right after the source and never merges two soil types o
     );
   }
   const rows = reportRows(value, emptyReportFilter);
-  for (const type of ['daily', 'verification'] as const) {
-    const table = reportTable(value, rows, type);
-    expect(table[0].indexOf('ชนิดดิน')).toBe(table[0].indexOf('แหล่งดิน') + 1);
-  }
-  const daily = reportTable(value, rows, 'daily');
-  const soils = daily
-    .slice(1)
-    .filter((row) => row.at(-1) === 'วันทำงาน')
-    .map((row) => [row[6], row[7]]);
-  expect(soils).toHaveLength(3);
-  expect(soils).toEqual(
+  const segments = rows
+    .filter((row) => row.origin === 'วันทำงาน')
+    .map((row) => [row.soilType, row.trips]);
+  expect(segments).toHaveLength(3);
+  expect(segments).toEqual(
     expect.arrayContaining([
       ['', 5],
       ['ดินแดง', 1],
       ['ทราย', 2],
     ]),
   );
-  const combined = reportTable(value, rows, 'verification')
-    .slice(1)
-    .find((row) => row.at(-1) === 'วันทำงาน')!;
+  const table = reportTable(value, rows, 'verification');
+  expect(table[0].indexOf('ชนิดดิน')).toBe(table[0].indexOf('แหล่งดิน') + 1);
+  const combined = table.slice(1).find((row) => row.at(-1) === 'วันทำงาน')!;
   expect(String(combined[6]).split(' / ').sort()).toEqual(['ดินแดง', 'ทราย', 'ไม่ระบุ'].sort());
   expect(combined[7]).toBe(8);
-  expect(reportCsv(daily)).toContain('ดินแดง');
-  expect(printableReport('x', daily)).toContain('<th>ชนิดดิน</th>');
+  expect(reportCsv(table)).toContain('ดินแดง');
+  expect(printableReport('x', table)).toContain('<th>ชนิดดิน</th>');
   const sheet = await readSheet(
-    await readBlobBytes(await reportWorkbook(value, rows, 'daily')),
+    await readBlobBytes(await reportWorkbook(value, rows, 'verification')),
     'รายงาน',
   );
   expect(sheet[0][6]).toBe('ชนิดดิน');
-  expect(sheet.flat()).toContain('ทราย');
+  expect(String(sheet.flat())).toContain('ทราย');
   expect(reportTotals(rows).trips).toBe(9);
 });

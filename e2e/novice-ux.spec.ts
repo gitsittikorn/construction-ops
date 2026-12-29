@@ -37,6 +37,9 @@ for (const viewport of [
     await expect(page.getByLabel('โครงการรายงาน', { exact: true })).toHaveValue(demoId);
     const summary = page.getByLabel('ยอดสรุปรายงาน');
     await expect(summary).toContainText('80');
+    await expect(summary).toContainText('32,000');
+    const reportType = page.getByLabel('รูปแบบรายงาน', { exact: true });
+    await reportType.selectOption('verification');
     await expect(summary).toContainText('1,200');
     await expect(summary.locator('article').last()).toContainText('0');
     await expect(
@@ -55,6 +58,7 @@ for (const viewport of [
     await page.evaluate(() => {
       document.documentElement.scrollTop = 0;
     });
+    await reportType.selectOption('daily');
     await page.screenshot({
       path: test.info().outputPath('reports.png'),
       fullPage: viewport.width === 390,
@@ -65,8 +69,8 @@ for (const viewport of [
     const chunks: Buffer[] = [];
     for await (const chunk of stream) chunks.push(Buffer.from(chunk));
     const sheet = await readSheet(new Uint8Array(Buffer.concat(chunks)).buffer, 'สรุปยอด');
-    expect(sheet.find((r) => r[0] === 'เที่ยวรวม')?.[1]).toBe(80);
-    expect(sheet.find((r) => r[0] === 'ปริมาตรที่ทราบ m³')?.[1]).toBe(1200);
+    expect(sheet.find((r) => r[0] === 'จำนวนเที่ยวทั้งหมด')?.[1]).toBe(80);
+    expect(sheet.find((r) => r[0] === 'ยอดค่าเที่ยวทั้งหมด (บาท)')?.[1]).toBe(32000);
     await page.getByLabel('รายงานตั้งแต่วันที่', { exact: true }).fill('2027-01-01');
     await page.getByLabel('รายงานถึงวันที่', { exact: true }).fill('2026-01-01');
     await expect(
@@ -90,7 +94,7 @@ for (const viewport of [
       .getByRole('listbox')
       .getByRole('option', { name: /12 คิว/ })
       .click();
-    await expect(summary).toContainText('600');
+    await expect(summary).toContainText('20,000');
     await expect(summary).toContainText('50');
     await page.getByRole('button', { name: 'ล้างตัวกรองรายงาน', exact: true }).click();
     await page.getByLabel('โครงการรายงาน', { exact: true }).selectOption(demoId);
@@ -152,7 +156,7 @@ for (const viewport of [
     await expect(demo).toContainText('ฉบับร่าง');
     await openMenu(page, 'ภาพรวม');
     await page.getByRole('button', { name: 'เปิดรายงาน DEMO', exact: true }).click();
-    await expect(page.getByLabel('ยอดสรุปรายงาน')).toContainText('1,200');
+    await expect(page.getByLabel('ยอดสรุปรายงาน')).toContainText('32,000');
     const stored: Data = await page.evaluate(async () => {
       const path = '/src/storage.ts';
       return (await import(path)).loadData('local');

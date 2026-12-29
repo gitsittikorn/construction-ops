@@ -1,5 +1,21 @@
 # Roadmap progress — Construction Ops
 
+## Trip-pay summary deployed to Hosting - 2026-12-02
+
+User instruction: deploy hosting with the second account. Source unchanged since the passing gate (npm run check in PowerShell, exit 0, browser 84/84 on 2026-12-02). `tsc -b` exit 0, `vite build --base=/` exit 0, `firebase deploy --only hosting` exit 0 (Rules unchanged). Without signing in: HTTP 200, live bundle index-BiCy5f6p.js matches the local build. Still uncommitted on branch features/report (base 760d818); no push or merge. NOT VERIFIED: signed-in report on real data, real Excel, paper print, physical devices.
+
+## Paused checkpoint (resolved above): trip-pay summary not yet deployed - 2026-12-01
+
+The user paused for urgent work. Branch feat/operation-first-ui, base and latest commit 760d818. The work in the entry below is complete but uncommitted: modified src/App.tsx, ReportsPanel.tsx, reports.ts, styles.css, teamReport.ts, test/reports.test.ts, test/teamReport.test.ts, e2e/daily-workflow, novice-ux and team-report specs, this file; new src/ProjectTripRates.tsx, TripReportView.tsx, test/ProjectTripRates.test.tsx. Nothing committed, pushed or deployed.
+
+The user asked to deploy to production. The build with --base=/ succeeded, but the Firebase CLI account on this machine has no access to khok-kloi-backhoe-engineering, so nothing was published; the live bundle stayed index-BGg8ODeQ.js.
+
+Next actions: (1) the user runs `npx.cmd firebase login:add` with an account that can deploy the project and says which one; (2) confirm the source is unchanged since the passing gate, then `npx tsc -b`, `npx vite build --base=/`, `npx firebase deploy --only hosting --project khok-kloi-backhoe-engineering --account <email>` (Rules unchanged); (3) verify the live bundle without signing in and record it here; (4) offer commit, merge to main and push, which still need the user's instruction. The user has not yet reported the result of testing on localhost. Open items: no operator-role E2E for the new report; real data, real Excel, paper print and physical devices NOT VERIFIED.
+
+## Team trip-pay summary replaces the daily report - 2026-12-01
+
+User request, branch feat/operation-first-ui on base 760d818: the daily report is now one pivot table per team (truck rows, date columns, trips, rate per trip, pay), with project names above the tables (added on a follow-up request), matching CSV, XLSX and A4 print output, and truck rate management in the project detail window using the existing finance rate revisions (side truck, unit trip). The former separate team report type is merged into it; the verification report keeps the detailed columns. No storage, sync, Rules or permission change. Legacy trips and daily sessions share no identifier, so both are counted and a same project/truck/date overlap is warned about, never deduplicated. Full npm run check on 2026-12-01 (PowerShell, exit 0): format, lint (0 errors, 65 warnings), typecheck, frontend 515/515, backend 20/20, Rules 17/17, integration 15/15, build, smoke, browser 84/84. NOT VERIFIED: real company data, signed-in cloud use, paper printing, physical phone or tablet. Not committed, pushed or deployed.
+
 ## Web app deployment of 96dc603 - 2026-11-29
 
 User instruction: commit, push and deploy. main fast-forwarded; built with --base=/ and published to Firebase Hosting only (Rules unchanged). Without signing in: HTTP 200, bundle index-BGg8ODeQ.js, sign-in button, no page errors, new report code in the live bundle. NOT VERIFIED: signed-in reports and printed output.

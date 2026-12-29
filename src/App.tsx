@@ -47,6 +47,7 @@ import DriverNameFields from './DriverNameFields';
 import TeamOverview from './TeamOverview';
 import NameImportPanel from './NameImportPanel';
 import CustomerContact from './CustomerContact';
+import ProjectTripRates from './ProjectTripRates';
 import { pageTitles } from './navigation';
 import SelectableList from './SelectableList';
 import FleetResetPanel from './FleetResetPanel';
@@ -1580,6 +1581,15 @@ export default function App({
               </dl>
               <CustomerContact project={viewed} />
               <ProjectCoordinates latitude={viewed.latitude} longitude={viewed.longitude} />
+              {canManage && (
+                <ProjectTripRates
+                  key={`${owner}:${viewed.id}`}
+                  data={data}
+                  project={viewed}
+                  owner={owner}
+                  onChange={change}
+                />
+              )}
               {canManage && (
                 <div className="confirm-actions">
                   <RowActions

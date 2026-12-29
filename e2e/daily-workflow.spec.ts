@@ -788,6 +788,7 @@ test('P8: coarse-pointer tablet targets remain usable and report controls work b
     expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
     await openMenu(page, 'รายงาน');
     const panel = page.locator('section[aria-label="รายงานธุรกิจ"]');
+    await panel.getByLabel('รูปแบบรายงาน', { exact: true }).selectOption('verification');
     for (const control of [
       panel.getByLabel('รูปแบบรายงาน', { exact: true }),
       panel.getByRole('button', { name: 'ส่งออกรายงาน CSV', exact: true }),
@@ -820,6 +821,7 @@ test('desktop report columns scroll within their table without widening the whol
   await createRow(page);
   await openMenu(page, 'รายงาน');
   const panel = page.locator('section[aria-label="รายงานธุรกิจ"]');
+  await panel.getByLabel('รูปแบบรายงาน', { exact: true }).selectOption('verification');
   await panel.getByLabel('แนบเลขอ้างอิงหลักฐาน', { exact: true }).check();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(
     true,
