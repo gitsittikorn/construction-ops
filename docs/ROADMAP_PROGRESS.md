@@ -4,7 +4,8 @@
 
 - By user request removed the extra-tools menu (overview with DEMO seeding, project finance, survey) and the obsolete Google Drive connection panel; their end-to-end tests were removed with them. Stored finance and survey records are untouched.
 - The record page now lists recent days that have trips when the chosen day is empty; the signed-in email is shown in the menu.
-- Fixed BUG-018. Not verified on the real account yet.
+- Fixed BUG-018. Gate 2026-12-29: unit 414, integration 16, E2E 76, lint 0 errors (one CompanyGate timeout on an earlier run passed alone and on rerun).
+- Deployed to production hosting from cd38617. Not verified on the real signed-in account yet.
 
 ## Production deployment of photos in the database - 2026-12-29
 
