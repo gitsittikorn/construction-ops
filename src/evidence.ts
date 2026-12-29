@@ -305,7 +305,9 @@ export function evidenceStatus(files: UploadRecord[], verified: boolean) {
     )
   )
     return 'INCOMPLETE';
-  return files.every((f) => f.status === 'synced' && !!f.driveId) ? 'UPLOADED' : 'READY';
+  return files.every((f) => !!f.cloudAt || (f.status === 'synced' && !!f.driveId))
+    ? 'UPLOADED'
+    : 'READY';
 }
 export async function storageWarning() {
   const estimate = await navigator.storage?.estimate?.();

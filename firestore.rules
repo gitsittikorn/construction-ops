@@ -100,6 +100,16 @@ service cloud.firestore {
    }
   }
   match /users/{uid}/audit/{eventId} { allow read: if owner(uid); allow create: if owner(uid) && request.resource.data.actor == request.auth.uid && request.resource.data.at == request.time; allow update, delete: if false; }
+  match /users/{uid}/photos/{photoId} {
+   allow read: if owner(uid);
+   allow create: if owner(uid) && validPhoto();
+   allow update, delete: if false;
+   function validPhoto() {
+    let d = request.resource.data;
+    let fields = ['id','projectId','evidenceId','driverId','truckId','workDate','category','name','mimeType','size','createdAt','data','uploadedBy','uploadedAt'];
+    return d.keys().hasAll(fields) && d.keys().hasOnly(fields) && d.id == photoId && d.projectId is string && d.projectId.size() > 0 && d.evidenceId is string && d.evidenceId.size() > 0 && d.driverId is string && d.truckId is string && d.workDate is string && d.category in ['driver-photo','signature','trip-slip'] && d.name is string && d.name.size() <= 1024 && d.mimeType is string && d.mimeType.matches('^image/.*') && d.data is bytes && d.data.size() > 0 && d.data.size() <= 900000 && d.size == d.data.size() && d.createdAt is string && d.uploadedBy == request.auth.uid && d.uploadedAt == request.time;
+   }
+  }
   match /users/{uid}/driveFolders/{key} {
    allow read: if owner(uid);
    allow create: if manages(uid) && (

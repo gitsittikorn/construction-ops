@@ -1,5 +1,9 @@
 # Roadmap progress — Construction Ops
 
+## Photos in the database - 2026-12-29
+
+User request on branch features/photo-in-database: keep photos in Firestore instead of Google Drive. Photos are reduced to at most 1600 px JPEG, stored as Bytes in users/{company}/photos/{id} (create only, company members, 900,000 byte limit), sent after their records and fetched on another device only when that truck is opened. Full npm run check (PowerShell) exit 0: frontend 412/412, Rules 15/15, integration 16/16, browser 80/80. Edge check with synthetic 3840x2160 pictures: 2.0-6.6 MB became 546-573 KB. NOT deployed: needs Firestore Rules and indexes together with Hosting. NOT VERIFIED: real project, real camera photos, phone, second physical device. Deleting a project or record does not delete its stored photos.
+
 ## Branch consolidation into main - 2026-12-29
 
 User instruction: review the remaining branches, merge what is still needed, delete them and return to a single main. Merged feat/operation-first-ui (878d749: Buddhist-era dates, record-date calendar, local Excel/CSV import, evidence bytes in device backups, Google Drive and Render backend removed, parked-duplicate fleet fix). Full npm run check (PowerShell) exit 0: frontend 405/405, Rules 14/14, integration 15/15, browser 80/80, lint 0 errors/64 warnings. NOT deployed. Not merged, kept as tags: archive/google-allowlist-rbac (31c2f46) and archive/integrate-local-cloud-20261122 (9c14bc6) - email allowlist, viewer role, user management and TOTP, built on the removed backend and an older UI.

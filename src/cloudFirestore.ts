@@ -254,6 +254,7 @@ export const firestoreTransport: CloudTransport = {
   // Drive-uploaded files and pull the bytes back with the one-time recovery tool.
   restoreDocuments: async (owner) =>
     (await import('./documentRecovery')).restoreDocumentMetadata(owner),
+  photos: async (owner, active) => (await import('./photoCloud')).uploadPhotos(owner, active),
   authorize: authorizeCloud,
   pull: pullCloud,
   push: pushCloudRecord,

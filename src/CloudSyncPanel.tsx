@@ -3,7 +3,8 @@ import type { Data } from './models';
 import { integrityIssues, type CloudRecord } from './syncModel';
 import { exportLocalBackup } from './backup';
 import { workDate, workTimestamp, displayDate } from './domain';
-import { type UploadRecord } from './uploads';
+import { listUploads, type UploadRecord } from './uploads';
+import { waitingForDatabase } from './photoCloud';
 import { getSessionIdentity } from './firebase';
 import { legacyDriveFiles, recoverDriveOriginals } from './driveRecovery';
 
@@ -105,9 +106,15 @@ export default function CloudSyncPanel({
   const [legacy, setLegacy] = useState<UploadRecord[]>([]);
   const [recovering, setRecovering] = useState(false);
   const [recoverResult, setRecoverResult] = useState('');
+  const [photos, setPhotos] = useState<UploadRecord[]>([]);
   useEffect(() => {
     let alive = true;
     const refresh = () => {
+      void listUploads(owner)
+        .then((files) => {
+          if (alive) setPhotos(files.filter(waitingForDatabase));
+        })
+        .catch(() => {});
       void legacyDriveFiles(owner)
         .then((files) => {
           if (alive) setLegacy(files);
@@ -179,6 +186,16 @@ export default function CloudSyncPanel({
       <p>
         รอซิงก์ {pending.length} รายการ · ขัดแย้ง {conflicts.length} รายการ
       </p>
+      {configured && photos.length > 0 && (
+        <p>รูปรอส่งเข้าฐานข้อมูล {photos.length} ไฟล์ (ตอนนี้มีอยู่ในเครื่องนี้เท่านั้น)</p>
+      )}
+      {photos
+        .filter((photo) => photo.error)
+        .map((photo) => (
+          <p role="alert" key={photo.id}>
+            {photo.name}: {photo.error}
+          </p>
+        ))}
       {configured && (
         <button className="primary" disabled={busy || !online} onClick={() => void onSync()}>
           ซิงก์และกู้คืนจาก Cloud

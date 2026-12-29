@@ -152,6 +152,7 @@ function parseUpload(value: unknown, owner: string): UploadRecord {
     'truckId',
     'workDate',
     'category',
+    'cloudAt',
   ]);
   if (Object.keys(record).some((key) => !allowed.has(key)))
     throw Error('ข้อมูลไฟล์แนบมีฟิลด์ที่ไม่รองรับ');

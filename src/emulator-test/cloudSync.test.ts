@@ -851,3 +851,64 @@ it('signals a listening client when another client writes, and stays quiet after
   expect(changed.mock.calls.length).toBe(calls);
   expect(failed).not.toHaveBeenCalled();
 });
+
+it('stores a confirmation photo and signature in the database and opens them on a clean device', async () => {
+  const owner = session.owner,
+    data = fixture();
+  data.trips = [];
+  data.masters = [...data.masters, { ...truck, id: 'photo-driver', name: 'คนขับ', kind: 'driver' }];
+  await persistData(owner, data);
+  await updateData(owner, (d) => createDaily(d, 'p', '2026-12-29', owner));
+  const day = dailySessions(await loadData(owner))[0];
+  await updateData(owner, (d) =>
+    saveDailyRow(
+      d,
+      day.id,
+      day.body.version,
+      {
+        id: 'photo-row',
+        truckId: 'truck',
+        driverId: 'photo-driver',
+        sourceId: '',
+        teamId: '',
+        soilType: '',
+        tripCount: 1,
+        capacity: 6,
+        reportedTrips: null,
+        notes: '',
+      },
+      owner,
+    ),
+  );
+  const image = (name: string) =>
+    new NodeFile([name], `${name}.png`, { type: 'image/png' }) as unknown as File;
+  await confirmRow(owner, day.id, 'photo-row', {
+    photo: image('photo'),
+    signature: image('signature'),
+  });
+  await synchronize(owner, firestoreTransport);
+  const sent = await listUploads(owner);
+  expect(sent.map((file) => [file.error, !!file.cloudAt])).toEqual([
+    ['', true],
+    ['', true],
+  ]);
+  const originalDatabase = indexedDB;
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  try {
+    const { downloadPhoto, firestorePhotos } = await import('../photoCloud');
+    const contents = [];
+    for (const file of sent) {
+      const stored = await firestorePhotos.read(owner, file.id);
+      contents.push(new TextDecoder().decode(stored!.data));
+      expect(await downloadPhoto(owner, file.id)).toBe(true);
+    }
+    expect(contents.sort()).toEqual(['photo', 'signature']);
+    const restored = await listUploads(owner);
+    expect(restored.map((file) => [file.size, !!file.cloudAt]).sort()).toEqual([
+      [5, true],
+      [9, true],
+    ]);
+  } finally {
+    vi.stubGlobal('indexedDB', originalDatabase);
+  }
+});

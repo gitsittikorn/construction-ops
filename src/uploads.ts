@@ -41,6 +41,8 @@ export interface UploadRecord {
   folderId: string;
   error: string;
   blob?: Blob;
+  /** Set only after the server accepted a copy of this photo in the database. */
+  cloudAt?: string;
 }
 export interface DriveFolders {
   rootId: string;

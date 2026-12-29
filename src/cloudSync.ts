@@ -25,6 +25,7 @@ export interface CloudBatch {
 }
 export interface CloudTransport {
   restoreDocuments?: (owner: string) => Promise<number>;
+  photos?: (owner: string, active: () => boolean) => Promise<number>;
   authorize(owner: string): Promise<void>;
   pull(owner: string, cursors: SyncState['cursors']): Promise<CloudBatch>;
   push(owner: string, collection: EntityCollection, entry: SyncEntry): Promise<CloudRecord>;
@@ -257,6 +258,12 @@ export async function synchronize(
           }
         }
       }
+      // Photos go after their records, and one that fails never blocks the records.
+      let photos = 0;
+      if (transport.photos) {
+        status('กำลังส่งรูปเข้าฐานข้อมูล');
+        photos = await transport.photos(owner, active);
+      }
       assertActive();
       const latest = await loadData(owner);
       const remaining = Object.values(latest.sync!.entries).filter(
@@ -265,7 +272,9 @@ export async function synchronize(
       status(
         remaining.length
           ? `ยังมี ${remaining.length} รายการรอซิงก์หรือตรวจสอบ`
-          : 'ตรวจสอบกับ Cloud แล้ว ข้อมูลซิงก์ครบ',
+          : photos
+            ? `ข้อมูลซิงก์แล้ว แต่ยังมีรูป ${photos} ไฟล์รอส่ง`
+            : 'ตรวจสอบกับ Cloud แล้ว ข้อมูลซิงก์ครบ',
       );
     } finally {
       running.delete(owner);

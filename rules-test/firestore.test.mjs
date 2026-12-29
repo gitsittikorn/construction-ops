@@ -17,6 +17,8 @@ import {
   runTransaction,
   query,
   where,
+  Bytes,
+  updateDoc,
 } from 'firebase/firestore';
 
 let env;
@@ -706,4 +708,42 @@ test('project customer phones and LINE ID are accepted only as short strings', a
   await assertFails(write('contact-number', { customerPhone: 1 }));
   await assertFails(write('contact-long', { customerLine: 'x'.repeat(101) }));
   await assertFails(write('contact-unknown', { customerPhone3: '1' }));
+});
+
+test('company photos are size-limited, private to the company and can never be changed', async () => {
+  const db = env.authenticatedContext('admin').firestore();
+  const photo = (id, size = 4, extra = {}) => ({
+    id,
+    projectId: 'p',
+    evidenceId: 'e',
+    driverId: 'd',
+    truckId: 't',
+    workDate: '2026-12-29',
+    category: 'driver-photo',
+    name: 'a.jpg',
+    mimeType: 'image/jpeg',
+    size,
+    createdAt: '2026-12-29T00:00:00Z',
+    data: Bytes.fromUint8Array(new Uint8Array(size)),
+    uploadedBy: 'admin',
+    uploadedAt: serverTimestamp(),
+    ...extra,
+  });
+  const path = (client, id) => doc(client, 'users', 'admin', 'photos', id);
+  await assertSucceeds(setDoc(path(db, 'ok'), photo('ok', 900000)));
+  await assertSucceeds(getDoc(path(db, 'ok')));
+  await assertFails(setDoc(path(db, 'big'), photo('big', 900001)));
+  await assertFails(setDoc(path(db, 'size'), photo('size', 4, { size: 5 })));
+  await assertFails(setDoc(path(db, 'pdf'), photo('pdf', 4, { mimeType: 'application/pdf' })));
+  await assertFails(setDoc(path(db, 'who'), photo('who', 4, { uploadedBy: 'other' })));
+  await assertFails(setDoc(path(db, 'more'), photo('more', 4, { extra: true })));
+  await assertFails(updateDoc(path(db, 'ok'), { name: 'b.jpg' }));
+  await assertFails(deleteDoc(path(db, 'ok')));
+  for (const client of [
+    env.unauthenticatedContext().firestore(),
+    env.authenticatedContext('other').firestore(),
+  ]) {
+    await assertFails(getDoc(path(client, 'ok')));
+    await assertFails(setDoc(path(client, 'intruder'), photo('intruder')));
+  }
 });

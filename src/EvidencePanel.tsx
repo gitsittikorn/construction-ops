@@ -10,6 +10,8 @@ import SignaturePad from './SignaturePad';
 import CameraCapture from './CameraCapture';
 import { connectionMessage } from './async';
 import { readCachedOriginal } from './documentCache';
+import { shrinkImage } from './shrinkImage';
+import { configured } from './firebase';
 
 function Preview({ file, name }: { file: Blob; name: string }) {
   const [url, setUrl] = useState('');
@@ -78,6 +80,25 @@ export default function EvidencePanel({
     };
   }, [owner, data]);
   const current = evidenceFor(data, session, row).at(-1);
+  // Photos taken on another device are fetched only for the truck being looked at.
+  const wanted =
+    current?.recordType === 'evidence' ? current.body.files.map((f) => f.uploadId).join('|') : '';
+  useEffect(() => {
+    if (!configured || !wanted) return;
+    let alive = true;
+    void (async () => {
+      const local = await listUploads(owner);
+      const missing = wanted.split('|').filter((id) => !local.some((u) => u.id === id && u.blob));
+      if (!missing.length || !navigator.onLine) return;
+      const { downloadPhoto } = await import('./photoCloud');
+      for (const id of missing) if (alive) await downloadPhoto(owner, id);
+    })().catch(() => {
+      if (alive) setError('โหลดรูปจากฐานข้อมูลไม่สำเร็จ กรุณาเปิดรายการใหม่เมื่อมีอินเทอร์เน็ต');
+    });
+    return () => {
+      alive = false;
+    };
+  }, [owner, wanted]);
   const files =
     current?.recordType === 'evidence'
       ? current.body.files
@@ -98,7 +119,12 @@ export default function EvidencePanel({
     setError('');
     setNotice('');
     try {
-      await confirmRow(owner, session.id, row.id, proof);
+      await confirmRow(
+        owner,
+        session.id,
+        row.id,
+        proof && { ...proof, photo: await shrinkImage(proof.photo) },
+      );
       setPhoto(null);
       setRedo(false);
       setNotice(canVerify ? 'ยืนยันเรียบร้อย' : 'บันทึกรูปและลายเซ็นแล้ว รอผู้จัดการยืนยัน');
@@ -171,12 +197,15 @@ export default function EvidencePanel({
           )}
           <p>
             {f.name} ·{' '}
-            {f.status === 'synced'
-              ? 'เก็บในเครื่องแล้ว (มีสำเนาบน Google Drive)'
-              : f.status === 'error'
-                ? f.error
-                : 'เก็บในเครื่องแล้ว · อยู่ในข้อมูลสำรอง JSON'}{' '}
-            {f.status === 'synced' && (
+            {f.cloudAt
+              ? 'บันทึกในฐานข้อมูลแล้ว'
+              : f.error ||
+                (f.driveId
+                  ? 'มีสำเนาบน Google Drive'
+                  : configured
+                    ? 'เก็บในเครื่องนี้ · รอส่งเข้าฐานข้อมูล'
+                    : 'เก็บในเครื่องแล้ว · อยู่ในข้อมูลสำรอง JSON')}{' '}
+            {f.status === 'synced' && f.driveId && (
               <a
                 href={`https://drive.google.com/file/d/${encodeURIComponent(f.driveId)}/view`}
                 target="_blank"
