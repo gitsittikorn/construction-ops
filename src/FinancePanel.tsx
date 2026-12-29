@@ -12,7 +12,7 @@ import {
   parseBaht,
   baht,
 } from './finance';
-import { workDate, csv } from './domain';
+import { workDate, csv, displayDate } from './domain';
 import { downloadBlob } from './reports';
 import { connectionMessage } from './async';
 const sideLabels = { revenue: 'รายรับ', truck: 'ค่ารถ', driver: 'ค่าคนขับ' };
@@ -422,7 +422,7 @@ export default function FinancePanel({
                 <tr key={rate.id}>
                   <td>{sideLabels[rate.side]}</td>
                   <td>{rate.partyId ? name(rate.partyId) : 'ทั่วไป'}</td>
-                  <td>{rate.effectiveFrom}</td>
+                  <td>{displayDate(rate.effectiveFrom)}</td>
                   <td>{baht(rate.satang)}</td>
                   <td>{rate.unit}</td>
                   <td>{rate.revision}</td>
@@ -452,7 +452,7 @@ export default function FinancePanel({
             <tbody>
               {(result?.expenses ?? []).map((entry) => (
                 <tr key={entry.id}>
-                  <td>{entry.date}</td>
+                  <td>{displayDate(entry.date)}</td>
                   <td>{categoryLabels[entry.category]}</td>
                   <td>{name(entry.truckId)}</td>
                   <td>

@@ -14,6 +14,7 @@ export async function exportLocalBackup(owner: string): Promise<Blob> {
     projectPreference,
     duplicateReviews,
     uploads: UploadRecord[];
+  let cachedBytes: { id: string; blob: Blob }[] = [];
   try {
     const tx = db.transaction(['state', uploadStore(owner), 'driveSettings'], 'readonly');
     [
@@ -40,19 +41,48 @@ export async function exportLocalBackup(owner: string): Promise<Blob> {
         .getAll()
         .then((rows: UploadRecord[]) => rows.filter((row) => row.owner === owner)),
     ]);
+    // Legacy records uploaded before blobs were kept may still have a disposable offline copy;
+    // include those bytes so a backup is a complete archive even before the Drive recovery tool ran.
+    const stateStore = tx.objectStore('state');
+    const cacheRange = IDBKeyRange.bound(
+      ['document-cache', owner],
+      ['document-cache', owner, []],
+      false,
+      true,
+    );
+    const [cacheKeys, cacheValues] = await Promise.all([
+      stateStore.getAllKeys(cacheRange),
+      stateStore.getAll(cacheRange),
+    ]);
+    cachedBytes = cacheValues
+      .map((value: unknown, index) => {
+        const blob = (value as { blob?: Blob } | undefined)?.blob;
+        const id = (cacheKeys[index] as IDBValidKey | undefined as string[] | undefined)?.[2];
+        return blob && id ? { id, blob } : null;
+      })
+      .filter((entry): entry is { id: string; blob: Blob } => Boolean(entry));
     await tx.done;
   } finally {
     db.close();
   }
+  const bytesOf = async (blob: Blob) => {
+    const bytes = new Uint8Array(await readBlobBytes(blob));
+    const chunks: string[] = [];
+    for (let i = 0; i < bytes.length; i += 8192)
+      chunks.push(String.fromCharCode(...bytes.subarray(i, i + 8192)));
+    return btoa(chunks.join(''));
+  };
   const files = await Promise.all(
     uploads!.map(async ({ blob, ...record }) => {
       let base64: string | null = null;
-      if (blob) {
-        const bytes = new Uint8Array(await readBlobBytes(blob));
-        const chunks: string[] = [];
-        for (let i = 0; i < bytes.length; i += 8192)
-          chunks.push(String.fromCharCode(...bytes.subarray(i, i + 8192)));
-        base64 = btoa(chunks.join(''));
+      if (blob) base64 = await bytesOf(blob);
+      else {
+        // A cached copy must plausibly match this record before its bytes are archived.
+        const cached = cachedBytes.find(
+          (entry) => entry.id === record.id && entry.blob.size === record.size,
+        );
+        if (cached && cached.blob.type.split(';')[0] === record.mimeType)
+          base64 = await bytesOf(cached.blob);
       }
       return { ...record, blobBase64: base64 };
     }),

@@ -1,5 +1,5 @@
 import { actorUid } from './workspaceIdentity';
-import type { Data } from './models';
+import type { Data, Master } from './models';
 import type { DailySession, DailyRow, Verification } from './workspaceModels';
 import type { UploadRecord } from './uploads';
 import { canonical } from './syncModel';
@@ -132,6 +132,24 @@ export function commitWorkspace(
     ],
   };
 }
+/**
+ * Display order for the daily table: rows of one team stay contiguous, teams sort by their Thai
+ * name, trucks sort by plate inside a team, and rows without a usable team form the last group.
+ * This only reorders what is shown; it never touches stored data or totals.
+ */
+export function sortDailyRowsByTeam(masters: Master[], rows: DailyRow[]): DailyRow[] {
+  const name = (id: string) => masters.find((item) => item.id === id)?.name;
+  const team = (row: DailyRow) => name(row.teamId);
+  const plate = (row: DailyRow) => name(row.truckId) ?? row.truckId;
+  return [...rows].sort((a, b) => {
+    const teamA = team(a),
+      teamB = team(b);
+    if (!teamA !== !teamB) return teamA ? -1 : 1; // rows without a team always go last
+    if (teamA && teamA !== teamB) return teamA.localeCompare(teamB ?? '', 'th', { numeric: true });
+    return plate(a).localeCompare(plate(b), 'th', { numeric: true });
+  });
+}
+
 export function createDaily(data: Data, projectId: string, date: string, actor: string): Data {
   if (!data.projects.some((p) => p.id === projectId && p.status === 'active'))
     throw Error('เลือกโครงการที่กำลังดำเนินการ');

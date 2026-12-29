@@ -150,9 +150,9 @@ export async function processUpload(
     current = { ...current, status: 'metadata-pending' };
     await deps.save(current);
     await deps.metadata(current);
-    const { blob, ...metadata } = current;
-    void blob;
-    current = { ...metadata, status: 'synced', error: '' };
+    // The original bytes stay in the device even after the Drive archive succeeds: they are the
+    // copy included in JSON backups, and removing Drive later must never orphan a file.
+    current = { ...current, status: 'synced', error: '' };
     await deps.save(current);
     return current;
   } catch (error) {

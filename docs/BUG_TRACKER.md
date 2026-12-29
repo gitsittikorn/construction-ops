@@ -1,5 +1,58 @@
 # Bug tracker
 
+## BUG-025 (High data, cleaned + follow-up fixed) - 2026-12-10: fleet import had created 64 duplicate truck groups; a deactivated history copy then locked its active twin
+
+Real local data (โหมดใช้ในเครื่อง): 136 trucks with 64 duplicate plate groups, created by a fleet
+Excel import on 3/11/2569 00:16 — five weeks before the import rewrite of 28/11/2569 (BUG-018–022;
+BUG-020 "a blank province created a second truck" was the creating path). Cleanup on 9–10/12/2569
+used a temporary same-origin page (public/truck-check.html, deleted after use) that only called the
+app's own guarded APIs — `deleteRecord` (usage checks + audit + tombstones), `saveMaster` field
+merges and `saveTrip` trip re-pointing, each group in one atomic `updateData` transaction — with a
+mandatory local backup before any write and ambiguity rules by explicit user instruction. Result:
+63 groups merged and deleted; the last group (80-4114) carried sealed history (2 trips were moved
+to the keeper, but 3 daily/evidence/finance records and 1 attached file still referenced the
+duplicate), so it was resolved by deactivating the duplicate (active=false plus audit entries)
+while keeping every sealed record untouched.
+
+**Follow-up defect found during the cleanup and fixed in this change:** the duplicate-plate rules
+in `validateExtendedMaster` and `planTruckImport` counted ANY same plate+province truck, including
+a deactivated history copy. After the deactivation above, the active 80-4114 could no longer be
+saved at all (`ทะเบียนรถและจังหวัดนี้มีอยู่แล้ว`) and a fleet re-import containing that plate
+errored (`ชนกับรถคันอื่น`). Fix: only a _parked twin_ — a deactivated copy whose plate an active
+truck already uses — is exempt from matching and duplicate checks; a lone deactivated registration
+still owns its plate, so normal imports and reactivation keep their old behaviour. Cloud claim keys
+(`truck:<plateKey>`) are unchanged: both records already exist in Firestore and no new claims are
+created. Regression: src/test/truckImport.test.ts (parked twin never blocks edit/import/create;
+lone deactivated registration still matched; exported-id rows against a parked copy still conflict).
+Gate (10/12/2569, `npm run check` exit 0): format, lint, typecheck, unit 390/390 (71 files), Rules
+15/15, build, HTTP smoke, E2E 78/78. Real-data cleanup verified in the user's browser by the user;
+the fix itself tested on seeded data only.
+
+## UX-014 (Medium, fixed) - 2026-12-09: Drive page demanded a manual connect the login sync had already done
+
+Found while answering why the login sync reports ซิงก์สำเร็จ yet การตั้งค่า → ซิงก์และสำรองข้อมูล still asks to connect first. The login-time auto-sync (`a6ee6d7`) saves its Drive session after authorizing, but DrivePanel read the session only at mount, with no listener for later saves. Opening the sync page around login — or hiding the sync modal mid-run and navigating there — left the page on "เชื่อมต่อ Google Drive ก่อนใช้งาน" even after the sync succeeded, and it stayed that way until a manual connect. Most visible in the current frontend-only configuration (Drive backend disabled in `.env.local` since 08/12/2569), where no silent renewal exists; with the backend enabled the panel already renews on its own. Reproduced in isolation before the fix: panel mounted without a session, a later `saveDriveSession` left the dialog open. Fix: `saveDriveSession` dispatches `construction-drive-session-changed`, and an open DrivePanel adopts a valid session for the same owner and Firebase identity — expired sessions are ignored and the panel's own connect/renew paths (guarded by the upload lock) are unchanged. Regression: src/test/DrivePanel.test.tsx (adoption closes the dialog without a new OAuth; an expired late session is not adopted). Gate: see the progress entry of 2026-12-09. Separately noted for the user: a Google access token lives under an hour and the session is tab-scoped by design, so after expiry a manual connect is still expected until the backend is re-enabled.
+
+## ENV-006 (Medium tooling, OPEN) - 2026-12-08: Firestore emulator cannot find Java
+
+During the VS Code extension setup, `npm.cmd run check` on Windows exited **1** at
+`test:rules`: Firebase CLI 15.35.0 reported `spawn java ENOENT` and could not run
+`java -version`. Affects the local Phase 1/4/8 regression gate, not evidence of a
+production defect. Formatting, lint (65 warnings, zero errors), editor tooling
+4/4, typecheck, frontend 506/506 and backend 20/20 passed before that failure.
+Rules/integration, build, smoke and E2E were not reached in this invocation.
+Reproduce/retest with `npm.cmd run check`; configure an available supported Java
+runtime before retrying. No application workaround or disabled test was added;
+no Java installation or runtime change was part of this editor-only task.
+
+**Resolved — 08/12/2569:** installed Eclipse Temurin JDK 21.0.13.1+2 (LTS) x64
+from the official Adoptium latest-GA API, SHA-256 verified against the API
+checksum, to `C:\Users\jane_\.jdks\jdk-21.0.13.1+2`; user-level `JAVA_HOME` set
+and the JDK `bin` appended to the user PATH with all previous entries preserved.
+`java -version` reports 21.0.13.1 LTS. `npm.cmd run check` then completed
+**exit 0** in one uninterrupted run including `test:rules` (Rules 17/17) and the
+wrapped emulator integration suite (15/15). No application change was involved;
+open terminals must be reopened to inherit the new user PATH.
+
 ## UX-013 (High usability, changed on request) - 2026-11-29: confirming a day was too complicated
 
 The user could not confirm without typing a reported count, attaching three kinds of proof and waiting for Drive uploads, and had to open and close work days. By explicit instruction: confirmation is now one photo plus the driver signature and one button, stored locally without waiting for upload; days are created by the first saved truck; day closing, the reported-count field and bulk confirm were removed from the page (menu renamed to ยืนยันยอดประจำวัน). Managers only can confirm. Confirmation is not an upload acknowledgement: fileIds stays empty and each file keeps its own upload status. Old closed days can still be reopened. saveEvidence, verifyDaily and closeDaily remain in the domain code but the page no longer calls them. Firestore Rules unchanged. Regression: src/test/evidence.test.ts, src/emulator-test/cloudSync.test.ts, e2e/daily-workflow.spec.ts, e2e/company-roles.spec.ts. Gate: frontend 502/502, backend 20/20, Rules 17/17, integration 15/15, typecheck, lint, build, smoke, browser 82/82 on temporary port 5184 (a button colour fix followed, checked by screenshot). Real Drive upload after confirmation and a real phone NOT VERIFIED. Not committed or deployed.
@@ -39,6 +92,8 @@ All fixed on branch `feat/operation-first-ui`.
 ## ENV: Drive OAuth client has no registered origin — 2026-11-28
 
 **OPEN / High configuration / Phase 1/4/8.** User reports `401 invalid_client, no registered origin`. Reproduced without signing in: Google Identity Services with the local `VITE_GOOGLE_CLIENT_ID` (number prefix 245282823476, suffix `...cl2`) returns the same error from both `http://localhost:5173` and `http://127.0.0.1:5173`. The Firebase login button uses a different client and reached Google's e-mail page. Fix is in Google Cloud Console (add the JavaScript origins to that client); no application change, so no automated regression applies. Retest: Drive connect from `http://localhost:5173`.
+
+**Origins added — 08/12/2569:** the Google Auth Platform client page for `245282823476-…cl2` ("Construction Ops Drive Backend", project `khok-kloi-backhoe-engineering`) now lists `http://localhost:5173`, `http://127.0.0.1:5173` and `https://khok-kloi-backhoe-engineering.web.app` as Authorized JavaScript origins (user-supplied console screenshot, same date). A real connect from the app is still NOT VERIFIED; origin changes can take minutes to propagate. The login-time Drive sync modal added on the same date reports the connect outcome directly, so the first real sign-in on `http://localhost:5173` doubles as the retest.
 
 ## DATA-002 / UX-007 — missing master parents and inconsistent local origins — 2026-11-12
 

@@ -94,6 +94,27 @@ it('matches legacy registrations with no province for review instead of adding d
   expect(plan.skips).toBe(1);
   expect(plan.creates).toBe(0);
 });
+it('a parked inactive twin never blocks editing, importing or recreating the active registration', () => {
+  const parked = { ...truck, id: 'parked', active: false };
+  const data = { ...emptyData, masters: [truck, parked] };
+  expect(() => saveMaster(data, { ...truck, detail: 'edited' }, 'owner')).not.toThrow();
+  expect(() => saveMaster(data, { ...truck, id: 'fresh' }, 'owner')).toThrow();
+  expect(planTruckImport(parse([row()]), [truck, parked], true)).toMatchObject({
+    updates: 1,
+    errors: 0,
+  });
+  // A deactivated registration with no active twin still owns its plate: the sheet row
+  // keeps matching it (no duplicate is created) instead of adding a second truck.
+  const lone = { ...emptyData, masters: [parked] };
+  expect(planTruckImport(parse([row()]), [parked], false)).toMatchObject({ skips: 1, errors: 0 });
+  expect(applyTruckImport(lone, parse([row()]), false, 'owner', [parked]).masters).toEqual([
+    parked,
+  ]);
+  // Addressing the parked copy by its exported id still conflicts visibly with the active twin.
+  expect(planTruckImport(parse([row([parked.id])]), [truck, parked], true)).toMatchObject({
+    errors: 1,
+  });
+});
 it('filters tags and searches province, phone and type without mixing other tag teams', () => {
   const tag: Master = { ...truck, id: 'team-a', kind: 'tag', name: 'ทีม A' };
   const tagged = { ...truck, tagIds: ['team-a'] };

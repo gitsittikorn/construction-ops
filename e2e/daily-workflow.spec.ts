@@ -277,7 +277,9 @@ test('one photo and a touch signature confirm a truck without any upload or day 
   await expect(
     page.getByRole('img', { name: 'ภาพที่บันทึก driver.png', exact: true }),
   ).toBeVisible();
-  await expect(page.getByText('driver.png · อยู่ในเครื่อง รอส่งขึ้น Drive')).toBeVisible();
+  await expect(
+    page.getByText('driver.png · เก็บในเครื่องแล้ว · อยู่ในข้อมูลสำรอง JSON'),
+  ).toBeVisible();
   const data = await stored(page);
   const day = data.workspaces.find((r: any) => r.recordType === 'daily');
   expect(day.body.state).toBe('open');
@@ -392,7 +394,7 @@ test('P3: content deduplication and interrupted upload preserve original bytes u
     const queue = await uploads.listUploads('local');
     return { count: queue.length, ids, errors, retained, status: queue[0].status };
   });
-  expect(result).toMatchObject({ count: 1, retained: [true, true, false], status: 'synced' });
+  expect(result).toMatchObject({ count: 1, retained: [true, true, true], status: 'synced' });
   expect(result.errors).toHaveLength(2);
   expect(new Set(result.ids)).toEqual(new Set(['synthetic-stable']));
 });
@@ -658,13 +660,13 @@ test('P6: calendar reports apply date filters before grouping and export Bangkok
   await page.getByLabel('รูปแบบรายงาน', { exact: true }).selectOption('weekly');
   const rows = page.locator('section[aria-label="รายงานธุรกิจ"] tbody tr');
   await expect(rows).toHaveCount(2);
-  await expect(rows.first().locator('td').nth(0)).toHaveText('2026-12-28');
+  await expect(rows.first().locator('td').nth(0)).toHaveText('28/12/2569');
   await expect(rows.first().locator('td').nth(4)).toHaveText('24');
   await page.getByLabel('รายงานตั้งแต่วันที่', { exact: true }).fill('2027-01-01');
   await expect(rows.first().locator('td').nth(4)).toHaveText('12');
   await page.getByLabel('รูปแบบรายงาน', { exact: true }).selectOption('monthly');
   await expect(rows).toHaveCount(1);
-  await expect(rows.first().locator('td').nth(0)).toHaveText('2027-01');
+  await expect(rows.first().locator('td').nth(0)).toHaveText('01/2570');
   await expect(rows.first().locator('td').nth(4)).toHaveText('24');
   await page.getByLabel('แนบเลขอ้างอิงหลักฐาน', { exact: true }).check();
   await expect(
@@ -676,7 +678,7 @@ test('P6: calendar reports apply date filters before grouping and export Bangkok
   const { readSheet } = await import('read-excel-file/universal');
   const metadata = await readSheet(Uint8Array.from(bytes).buffer, 'ข้อมูลรายงาน');
   expect(metadata.flat()).toContain('สร้างเมื่อ (Asia/Bangkok)');
-  expect(metadata.flat().join(' ')).toContain('from=2027-01-01');
+  expect(metadata.flat().join(' ')).toContain('from=01/01/2570');
   expect(metadata.flat().join(' ')).toContain('ปริมาตรดินหลวม');
   await page.getByLabel('รายงานตั้งแต่วันที่', { exact: true }).fill('2028-01-01');
   await expect(rows).toHaveCount(1);

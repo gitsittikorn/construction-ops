@@ -1,5 +1,6 @@
 import SearchableSelect from './SearchableSelect';
 import { managesBusiness } from './workspaceIdentity';
+import { workTimestamp } from './domain';
 import { useMemo, useState, useRef } from 'react';
 import { canonical } from './syncModel';
 import { readSurveyImport, surveyCsv } from './surveyImport';
@@ -269,7 +270,7 @@ export default function SurveyPanel({
               ?.filter((r) => r.recordType === 'survey')
               .map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.name} · {r.updatedAt}
+                  {r.name} · {workTimestamp(r.updatedAt)}
                 </option>
               ))}
           </SearchableSelect>

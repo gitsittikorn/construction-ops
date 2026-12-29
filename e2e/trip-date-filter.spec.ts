@@ -67,7 +67,7 @@ test('all dates reveals historical trips and can switch back to today or a speci
   await allDates.check();
   await expect(date).toBeDisabled();
   await expect(rows).toHaveCount(3);
-  await expect(rows.nth(2)).toContainText('2000-01-01');
+  await expect(rows.nth(2)).toContainText('01/01/2543');
   await allDates.uncheck();
   await expect(date).toBeEnabled();
   await expect(date).toHaveValue(today);
@@ -84,7 +84,7 @@ test('all-date searches combine with project filters and empty results preserve 
   await page.getByRole('checkbox', { name: 'ทุกวันที่' }).check();
   await page.getByLabel('ค้นหาเที่ยวรถ').fill('22-2222');
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText('2000-01-02');
+  await expect(rows.first()).toContainText('02/01/2543');
   await page.getByLabel('กรองโครงการ').selectOption('A');
   await expect(rows).toHaveCount(0);
   await expect(
@@ -114,6 +114,6 @@ test('trip-list exports and print metadata use the same all-date filter and reta
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(Buffer.from(chunk));
   const csv = Buffer.concat(chunks).toString('utf8');
-  expect(csv).toContain('2000-01-01');
-  expect(csv).toContain('2000-01-02');
+  expect(csv).toContain('01/01/2543');
+  expect(csv).toContain('02/01/2543');
 });

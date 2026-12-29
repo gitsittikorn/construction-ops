@@ -64,3 +64,32 @@ Windows, 2026-11-28, from C:, CI=true: format:check, lint (0 errors, 65 warnings
   another device sends those rows to review.
 - NOT VERIFIED: real Google login, real sheet import with this build, real cloud sync, published
   Firestore Rules, physical phones and tablets, dark mode (the app has none).
+
+## Trip-date calendar, backdating and daily summary grouping - 2026-12-09
+
+Two user requests on this branch (baseline 6dbb546), continuing the operation-first UI.
+
+- Legacy history: "ประวัติแบบเดิม" was audited before any change. It is the only UI that views,
+  edits and deletes legacy per-trip records (`data.trips`) and hosts duplicate review; reports,
+  CSV, overview counts, Drive trip picker, deletion checks, backup/restore and the trips sync
+  collection still consume that data. It is therefore not redundant and was kept; no trip data or
+  dead code was removed.
+- บันทึกเที่ยวดิน: the free-form date input became a modal calendar (`src/RecordDatePicker.tsx`).
+  Today (Asia/Bangkok) is the default, past recorded days are selectable with a dot marker, past
+  unrecorded and future days are disabled, and each project loads its own dates. Quick buttons
+  เมื่อวาน / วันนี้ / ย้อนหลัง; pressing เมื่อวาน without records enters backdating. "เพิ่มบันทึกย้อนหลัง"
+  allows any past day from the project start date, writes nothing until a real save, and the saved
+  day is immediately selectable in the normal calendar. `recordTrip` now rejects pre-start and
+  future dates (both were previously reachable), closing the validation gap left by the old input.
+- ยอดประจำวัน: leftmost ลำดับ column renumbered under filters, a team dropdown (default ทุกทีม),
+  and `sortDailyRowsByTeam` display ordering (teams by Thai name, plates numeric inside a team,
+  unteamed rows last). The summary totals the filtered rows and keeps whole-day figures in
+  parentheses; reports and closeout maths are untouched.
+
+Tests: domain.test.ts (shiftDate), quickRecord.test.tsx +6, daily.test.ts (team ordering),
+new dailyPanel.test.tsx, new e2e/record-dates.spec.ts (1440/375 px). Gate 09/12/2569: one
+`npm.cmd run check` — format, lint 0 errors/67 warnings, tooling 4/4, typecheck, frontend
+532/532 (83 files), backend 20/20, Rules 17/17, integration 15/15, build, smoke; browser E2E
+first run 86/87 (cross-tab test timed out opening its second tab under load, passed in
+isolation), full E2E rerun 87/87 exit 0. NOT VERIFIED: real cloud services, physical devices,
+printed output.

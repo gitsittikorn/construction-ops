@@ -52,7 +52,7 @@ for (const viewport of [
     const chunks: Buffer[] = [];
     for await (const chunk of stream) chunks.push(Buffer.from(chunk));
     const exported = Buffer.concat(chunks).toString('utf8');
-    expect(exported).toContain('2026-11-06');
+    expect(exported).toContain('06/11/2569');
     expect(exported.match(/AB123/g)).toHaveLength(2);
     await nav.getByRole('button', { name: 'การตั้งค่า', exact: true }).click();
     await expect(

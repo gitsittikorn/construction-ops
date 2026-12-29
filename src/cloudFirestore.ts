@@ -250,6 +250,8 @@ export function watchCloud(
 }
 export const firestoreTransport: CloudTransport = {
   watch: watchCloud,
+  // Restores the legacy document index (Firestore-only) so another device can see its
+  // Drive-uploaded files and pull the bytes back with the one-time recovery tool.
   restoreDocuments: async (owner) =>
     (await import('./documentRecovery')).restoreDocumentMetadata(owner),
   authorize: authorizeCloud,

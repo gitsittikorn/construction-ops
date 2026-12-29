@@ -172,15 +172,23 @@ function parseUpload(value: unknown, owner: string): UploadRecord {
     });
   } else if (value.status !== 'synced' || !value.driveId)
     throw Error('ข้อมูลสำรองขาดไฟล์ต้นฉบับที่ยังอัปโหลดไม่เสร็จ');
-  // Never import a backup's target folder. Resolve the canonical project folder
-  // using the existing Drive workflow before any pending upload is resumed.
-  return {
-    ...record,
-    folderId: '',
-    status: 'error',
-    error: 'นำเข้าจากข้อมูลสำรอง กรุณาเชื่อม Drive เพื่อยืนยันไฟล์อีกครั้ง',
-    ...(blob ? { blob } : {}),
-  } as unknown as UploadRecord;
+  // Bytes restored from the backup stay in the device: files with their original no longer wait
+  // for a Drive reconnect. Only byte-less legacy archives keep pointing at their Drive copy, and
+  // they keep the folder reference so the one-time Drive recovery tool can still verify them.
+  const restored = blob
+    ? {
+        ...record,
+        status: value.status === 'synced' ? ('synced' as const) : ('pending' as const),
+        error: '',
+        blob,
+      }
+    : {
+        ...record,
+        status: 'synced' as const,
+        error: '',
+      };
+  // Records carrying their own bytes never upload again, so their folder bookkeeping is dropped.
+  return (blob ? { ...restored, folderId: '' } : restored) as unknown as UploadRecord;
 }
 function manifest(data: Data, uploads: UploadRecord[]) {
   return canonical({

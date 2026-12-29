@@ -1,4 +1,4 @@
-import { openLegacyTripForm } from './legacyTrip';
+﻿import { openLegacyTripForm } from './legacyTrip';
 import { openMenu } from './nav';
 import { test, expect } from '@playwright/test';
 test('project coordinates can be added, edited, opened in Maps and cleared without deleting the project', async ({
@@ -285,54 +285,4 @@ test('a trip form receives trucks created in another open tab', async ({ page, c
   await expect(page.getByRole('combobox', { name: 'รถบรรทุก *', exact: true })).toContainText(
     '99-9999',
   );
-});
-test('native file selection is queued durably and clearly waits for Drive connection', async ({
-  page,
-}) => {
-  await page.goto('/');
-  await openMenu(page, 'ภาพรวม');
-  await page.getByRole('button', { name: 'เพิ่มโครงการ', exact: true }).click();
-  await page.getByLabel('ชื่อโครงการ', { exact: true }).fill('File project');
-  await page.getByRole('button', { name: 'บันทึกข้อมูล', exact: true }).click();
-  await page
-    .getByRole('navigation')
-    .getByRole('button', { name: 'การตั้งค่า', exact: true })
-    .click();
-  await page
-    .getByRole('combobox', { name: 'โครงการสำหรับเอกสาร *', exact: true })
-    .selectOption({ label: 'File project' });
-  await page.getByLabel('เลือกรูปภาพ / PDF *').setInputFiles({
-    name: 'evidence.pdf',
-    mimeType: 'application/pdf',
-    buffer: Buffer.from('%PDF-test-original'),
-  });
-  await page.getByRole('button', { name: 'อัปโหลดไฟล์ที่เลือก', exact: true }).click();
-  await expect(page.getByText('evidence.pdf', { exact: true })).toBeVisible();
-  await expect(page.getByText('รออัปโหลด', { exact: true })).toBeVisible();
-  await expect(page.getByRole('status').filter({ hasText: 'ยังไม่ได้อัปโหลด' })).toBeVisible();
-  await page.reload();
-  await openMenu(page, 'ภาพรวม');
-  await page
-    .getByRole('navigation')
-    .getByRole('button', { name: 'การตั้งค่า', exact: true })
-    .click();
-  await expect(page.getByText('evidence.pdf', { exact: true })).toBeVisible();
-  const original = await page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const r = indexedDB.open('construction-ops');
-      r.onsuccess = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
-    });
-    try {
-      const records = await new Promise<any[]>((resolve, reject) => {
-        const r = db.transaction('uploads').objectStore('uploads').getAll();
-        r.onsuccess = () => resolve(r.result);
-        r.onerror = () => reject(r.error);
-      });
-      return await records[0].blob.text();
-    } finally {
-      db.close();
-    }
-  });
-  expect(original).toBe('%PDF-test-original');
 });

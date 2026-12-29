@@ -4,7 +4,7 @@ import { managesBusiness } from './workspaceIdentity';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Data, Master } from './models';
 import type { DailyRow, DailySession } from './workspaceModels';
-import { workTimestamp } from './domain';
+import { workTimestamp, displayDate } from './domain';
 import { defaultTripCapacity, deliveredVolume, activeDailyTrips } from './dailyTrips';
 import { useDailyUi } from './useDailyUi';
 import DailyTripCorrections from './DailyTripCorrections';
@@ -13,6 +13,7 @@ import {
   dailySessions,
   sessionId,
   saveDailyRow,
+  sortDailyRowsByTeam,
   undoDaily,
   duplicateNextDay,
   duplicatePreview,
@@ -26,7 +27,6 @@ import {
   rowFingerprint,
 } from './daily';
 import EvidencePanel from './EvidencePanel';
-import DrivePanel from './DrivePanel';
 import { connectionMessage } from './async';
 import { Trash2 } from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
@@ -69,12 +69,12 @@ export default function DailyPanel({
     [deleteRow, setDeleteRow] = useState(''),
     [deleteReason, setDeleteReason] = useState(''),
     [busy, setBusy] = useState(false),
-    [driveVisible, setDriveVisible] = useState(false),
     [minusRow, setMinusRow] = useState(''),
     [minusReason, setMinusReason] = useState(''),
     [copyPreview, setCopyPreview] = useState<ReturnType<typeof duplicatePreview> | null>(null),
     [truckFilter, setTruckFilter] = useState(''),
-    [driverFilter, setDriverFilter] = useState('');
+    [driverFilter, setDriverFilter] = useState(''),
+    [teamFilter, setTeamFilter] = useState('');
   const lock = useRef(false),
     draftId = useRef(crypto.randomUUID());
   const lastTap = useRef({ key: '', at: 0 });
@@ -109,13 +109,19 @@ export default function DailyPanel({
   const shownRows = rows.filter(
     (r) =>
       (!truckFilter || r.truckId === truckFilter) &&
+      (!teamFilter || r.teamId === teamFilter) &&
       (!driverFilter ||
         r.driverId === driverFilter ||
         activeDailyTrips(r).some((t) => t.driverId === driverFilter)),
   );
+  // Same-team rows stay together: teams by name, trucks by plate, no-team rows last.
+  const orderedRows = sortDailyRowsByTeam(data.masters, shownRows);
+  const teamOptions = data.masters.filter(
+    (m) => m.kind === 'tag' && (m.active || rows.some((r) => r.teamId === m.id)),
+  );
   const name = (id: string) => data.masters.find((m) => m.id === id)?.name ?? '—';
-  const selectionScope = [owner, project, date, truckFilter, driverFilter].join('|');
-  const shownIds = shownRows.map((r) => r.id);
+  const selectionScope = [owner, project, date, truckFilter, driverFilter, teamFilter].join('|');
+  const shownIds = orderedRows.map((r) => r.id);
   const selection = useBulkSelection(shownIds, selectionScope);
   const bulkResult = useBulkOutcome(selectionScope);
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -277,8 +283,13 @@ export default function DailyPanel({
       edit(null);
     });
   }
-  const verified = rows.filter((r) => verificationState(session!, r) === 'VERIFIED');
+  const verified = (list: DailyRow[]) =>
+    list.filter((r) => verificationState(session, r) === 'VERIFIED');
   const volume = (list: DailyRow[]) => list.reduce((sum, r) => sum + deliveredVolume(r), 0);
+  // Totals follow the filtered rows; the whole-day figures stay visible so filtering never
+  // hides the real day total used by reports and closeout.
+  const filtering = Boolean(truckFilter || driverFilter || teamFilter);
+  const listRows = filtering ? shownRows : rows;
   if (!ui.ready)
     return (
       <section aria-label="งานรายวัน">
@@ -347,7 +358,8 @@ export default function DailyPanel({
               .sort((a, b) => b.body.date.localeCompare(a.body.date))
               .map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.body.date} · {data.projects.find((p) => p.id === s.projectId)?.name} ·{' '}
+                  {displayDate(s.body.date)} ·{' '}
+                  {data.projects.find((p) => p.id === s.projectId)?.name} ·{' '}
                   {s.body.state === 'closed'
                     ? 'ปิดวันแล้ว'
                     : s.body.state === 'reopened'
@@ -382,10 +394,19 @@ export default function DailyPanel({
             </p>
           )}
           <p>
-            รถ {rows.length} คัน · คนขับ {new Set(rows.map((r) => r.driverId).filter(Boolean)).size}{' '}
-            คน · เที่ยวบันทึก {rows.reduce((n, r) => n + r.tripCount, 0)} · ปริมาตร{' '}
-            {volume(rows).toLocaleString('th-TH')} m³ · ยืนยันแล้ว {verified.length}/{rows.length}{' '}
-            คัน
+            รถ {listRows.length} คัน · คนขับ{' '}
+            {new Set(listRows.map((r) => r.driverId).filter(Boolean)).size} คน · เที่ยวบันทึก{' '}
+            {listRows.reduce((n, r) => n + r.tripCount, 0)} · ปริมาตร{' '}
+            {volume(listRows).toLocaleString('th-TH')} m³ · ยืนยันแล้ว {verified(listRows).length}/
+            {listRows.length} คัน
+            {filtering && (
+              <>
+                {' '}
+                (ทั้งวัน: รถ {rows.length} คัน · เที่ยวบันทึก{' '}
+                {rows.reduce((n, r) => n + r.tripCount, 0)} · ปริมาตร{' '}
+                {volume(rows).toLocaleString('th-TH')} m³)
+              </>
+            )}
           </p>
           {(editing || session.body.state !== 'open') && (
             <label>
@@ -443,6 +464,21 @@ export default function DailyPanel({
                       {m.name}
                     </option>
                   ))}
+              </SearchableSelect>
+            </label>
+            <label>
+              กรองทีม{' '}
+              <SearchableSelect
+                aria-label="กรองทีมรายวัน"
+                value={teamFilter}
+                onChange={(e) => setTeamFilter(e.target.value)}
+              >
+                <option value="">ทุกทีม</option>
+                {teamOptions.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
               </SearchableSelect>
             </label>
           </div>
@@ -504,6 +540,7 @@ export default function DailyPanel({
             <table>
               <thead>
                 <tr>
+                  <th>ลำดับ</th>
                   {canVerify && (
                     <th>
                       <SelectAllCheckbox selection={selection} pageIds={shownIds} />
@@ -515,8 +552,9 @@ export default function DailyPanel({
                 </tr>
               </thead>
               <tbody>
-                {shownRows.map((row) => (
+                {orderedRows.map((row, index) => (
                   <tr key={row.id} className={selection.has(row.id) ? 'selected' : ''}>
+                    <td>{index + 1}</td>
                     {canVerify && (
                       <td>
                         <SelectBox selection={selection} id={row.id} name={name(row.truckId)} />
@@ -754,17 +792,6 @@ export default function DailyPanel({
               />
             )}
           </div>
-          <details onToggle={(event) => setDriveVisible(event.currentTarget.open)}>
-            <summary>ส่งรูปขึ้น Google Drive (ทำทีหลังได้) / ดูเอกสาร</summary>
-            {driveVisible && (
-              <DrivePanel
-                owner={owner}
-                projects={data.projects}
-                trips={data.trips}
-                online={online}
-              />
-            )}
-          </details>
           <h3 className="daily-step">ดูเพิ่มเติม</h3>
           <div className="operations-actions">
             <button
@@ -912,7 +939,7 @@ export default function DailyPanel({
             <summary>ประวัติการแก้ไขและปิดวัน</summary>
             {session.body.closures.map((s, i) => (
               <p key={i}>
-                ปิดวัน {s.at} · {s.trips} เที่ยว · {s.volume} m³ · {s.by}
+                ปิดวัน {workTimestamp(s.at)} · {s.trips} เที่ยว · {s.volume} m³ · {s.by}
               </p>
             ))}
             {session.body.history?.map((entry) => (

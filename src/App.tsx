@@ -25,6 +25,8 @@ import type { Data, Project, Master, Trip } from './models';
 import { emptyData } from './models';
 import {
   workDate,
+  workTimestamp,
+  displayDate,
   saveTrip,
   validateMaster,
   validateProject,
@@ -63,13 +65,11 @@ const SurveyPanel = lazy(() => import('./SurveyPanel'));
 const FinancePanel = lazy(() => import('./FinancePanel'));
 import { companyName, companyLogo } from './branding';
 import LoginPage from './LoginPage';
-import DrivePanel from './DrivePanel';
 import DuplicateReviewPanel from './DuplicateReviewPanel';
 import BackupRestorePanel from './BackupRestorePanel';
 import ProjectPicker from './ProjectPicker';
 import SoilTypePicker from './SoilTypePicker';
 import ProjectCoordinates from './ProjectCoordinates';
-import { clearDriveSessions, clearDriveSessionsExcept } from './driveSession';
 import {
   saveTruckWithDriver,
   assignedDriver,
@@ -179,8 +179,6 @@ export default function App({
               : ''
             : user.uid
           : '';
-        if (nextOwner) clearDriveSessionsExcept(nextOwner);
-        else clearDriveSessions();
         if (nextOwner === account.current) return;
         account.current = nextOwner;
         loadEpoch.current++;
@@ -561,7 +559,7 @@ export default function App({
     setViewing('');
     const label =
       'date' in record
-        ? `เที่ยวรถ ${record.date} ${record.time}`
+        ? `เที่ยวรถ ${displayDate(record.date)} ${record.time}`
         : 'kind' in record
           ? `${labels[record.kind]} ${record.name}`
           : `โครงการ ${record.name}`;
@@ -606,7 +604,7 @@ export default function App({
     const content = csv([
       ['วันที่', 'เวลา', 'โครงการ', 'ทะเบียนรถ', 'คนขับ', 'แหล่งดิน', 'ชนิดดิน', 'สถานะ'],
       ...tripRows.map((t) => [
-        t.date,
+        displayDate(t.date),
         t.time,
         data.projects.find((p) => p.id === t.projectId)?.name ?? '',
         masterName(t.truckId),
@@ -731,12 +729,7 @@ export default function App({
             <span className={online ? 'online' : 'offline'}>
               {online ? <Wifi size={14} /> : <WifiOff size={14} />} {online ? 'ออนไลน์' : 'ออฟไลน์'}
             </span>
-            <span className="header-date">
-              {new Intl.DateTimeFormat('th-TH', {
-                dateStyle: 'long',
-                timeZone: 'Asia/Bangkok',
-              }).format(new Date())}
-            </span>
+            <span className="header-date">{displayDate(workDate())}</span>
           </div>
         </header>
         <main className="workspace-main" id="main-content" tabIndex={-1}>
@@ -772,7 +765,7 @@ export default function App({
                   aria-controls="fleet-import"
                   onClick={() => setImportOpen((value) => !value)}
                 >
-                  <RefreshCw size={16} aria-hidden="true" /> นำเข้า / ซิงก์ Google Sheets
+                  <RefreshCw size={16} aria-hidden="true" /> นำเข้ารถ Excel
                 </button>
               </div>
             )}
@@ -1104,7 +1097,8 @@ export default function App({
                             <CustomerContact project={p} />
                             <ProjectCoordinates latitude={p.latitude} longitude={p.longitude} />
                             <p>
-                              {p.startDate || '—'} → {p.endDate || 'ยังไม่กำหนด'}
+                              {p.startDate ? displayDate(p.startDate) : '—'} →{' '}
+                              {p.endDate ? displayDate(p.endDate) : 'ยังไม่กำหนด'}
                             </p>
                             {p.status === 'active' && (
                               <button
@@ -1394,7 +1388,9 @@ export default function App({
                       items={tripRows}
                       scope={`${owner}|${date}|${filter}|${query}`}
                       type="trip"
-                      label={(t) => `เที่ยวรถ ${t.date} ${t.time} ${masterName(t.truckId)}`}
+                      label={(t) =>
+                        `เที่ยวรถ ${displayDate(t.date)} ${t.time} ${masterName(t.truckId)}`
+                      }
                       boxLabel={(t) => `เที่ยวเวลา ${t.time}`}
                       access={access}
                       headerCheckbox
@@ -1418,7 +1414,7 @@ export default function App({
                                 <tr key={t.id} className={selected(t) ? 'selected' : ''}>
                                   {access && <td>{box(t)}</td>}
                                   <td>
-                                    {t.date}
+                                    {displayDate(t.date)}
                                     <small>{t.time}</small>
                                   </td>
                                   <td>
@@ -1470,7 +1466,10 @@ export default function App({
                         {configured ? 'ตั้งค่าแล้ว' : 'ยังไม่ได้ตั้งค่า'}
                       </span>
                     </p>
-                    <p>Google Drive: จัดการการเชื่อมต่อและคิวเอกสารด้านล่าง</p>
+                    <p>
+                      หลักฐานรูปและลายเซ็นเก็บในเครื่องและติดไปในไฟล์ข้อมูลสำรอง JSON ·
+                      ไฟล์เดิมที่เคยอัปโหลด Google Drive กู้คืนได้ที่เมนูซิงก์และสำรองข้อมูล
+                    </p>
                     <p>
                       หากยังไม่ได้เชื่อมบริการ
                       กรุณาติดต่อผู้ดูแลเพื่อตั้งค่าบัญชีและสิทธิ์ใช้งานคลาวด์
@@ -1500,16 +1499,6 @@ export default function App({
                     {projectPreference.saving && <p role="status">กำลังบันทึกการตั้งค่า…</p>}
                     {projectPreference.error && <p role="alert">{projectPreference.error}</p>}
                   </section>
-                  {projectPreference.ready && (
-                    <DrivePanel
-                      defaultProject={projectPreference.id}
-                      key={owner}
-                      owner={owner}
-                      projects={data.projects}
-                      trips={data.trips}
-                      online={online}
-                    />
-                  )}
                   {workspace?.role === 'owner' && <CompanyMembersPanel scope={workspace} />}
                   {onSwitchCompany && <button onClick={onSwitchCompany}>เปลี่ยนบริษัท</button>}
                   <section className="panel padded audit-panel">
@@ -1528,7 +1517,7 @@ export default function App({
                           <div className="audit-row" key={a.id}>
                             <b>{a.action}</b>
                             <small>
-                              {new Date(a.at).toLocaleString('th-TH')} · {a.entityId.slice(0, 8)}
+                              {workTimestamp(a.at)} · {a.entityId.slice(0, 8)}
                             </small>
                           </div>
                         ))}
@@ -1567,8 +1556,8 @@ export default function App({
                     ['สถานะ', statusText[viewed.status]],
                     ['ลูกค้า', viewed.customer],
                     ['สถานที่', viewed.location],
-                    ['วันเริ่มต้น', viewed.startDate],
-                    ['วันสิ้นสุด', viewed.endDate],
+                    ['วันเริ่มต้น', displayDate(viewed.startDate)],
+                    ['วันสิ้นสุด', displayDate(viewed.endDate)],
                     ['รายละเอียด', viewed.description],
                     ['เที่ยวรถ', `${projectTripCounts.get(viewed.id) ?? 0} เที่ยว`],
                   ] as const

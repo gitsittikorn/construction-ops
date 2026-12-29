@@ -9,8 +9,6 @@ import {
   type TruckImportRow,
 } from './truckImport';
 import { readBlobBytes } from './files';
-import TruckSheetsPanel from './TruckSheetsPanel';
-import { saveTruckSync } from './truckSheets';
 export default function TruckExcelPanel({
   data,
   visibleTrucks,
@@ -28,8 +26,6 @@ export default function TruckExcelPanel({
     [rows, setRows] = useState<TruckImportRow[] | null>(null),
     [update, setUpdate] = useState(false),
     [linkDrivers, setLinkDrivers] = useState(true),
-    [fromSheet, setFromSheet] = useState(false),
-    [syncVersion, setSyncVersion] = useState(0),
     [snapshot, setSnapshot] = useState<Master[]>([]),
     [clearBlank, setClearBlank] = useState(false),
     [unmapped, setUnmapped] = useState<string[]>([]),
@@ -45,14 +41,13 @@ export default function TruckExcelPanel({
         importHistory(data.audit),
       )
     : null;
-  function preview(parsed: TruckImportRow[], columns: string[], sheet: boolean) {
+  function preview(parsed: TruckImportRow[], columns: string[]) {
     setRows(parsed);
     setUnmapped(columns);
     setSnapshot(structuredClone(data.masters));
     setUpdate(false);
     setClearBlank(false);
     setResult(null);
-    setFromSheet(sheet);
   }
   async function download(template: boolean) {
     if (lock.current) return;
@@ -93,7 +88,7 @@ export default function TruckExcelPanel({
       if (file.size > 5 * 1024 * 1024) throw Error('ไฟล์ต้องมีขนาดไม่เกิน 5 MB');
       const source = await readTruckWorkbookSource(await readBlobBytes(file));
       if (!source.rows.length) throw Error('ไม่มีข้อมูลรถในชีต Trucks กรุณากรอกข้อมูลก่อนนำเข้า');
-      preview(source.rows, source.unmapped, false);
+      preview(source.rows, source.unmapped);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -115,20 +110,6 @@ export default function TruckExcelPanel({
         `นำเข้าสำเร็จ เพิ่ม ${plan.creates} แก้ไข ${plan.updates} ข้าม ${plan.skips} รายการ · ผูกคนขับ ${plan.links} (คนขับใหม่ ${plan.newDrivers})`,
       );
       setRows(null);
-      if (fromSheet) {
-        try {
-          await saveTruckSync(actor, {
-            at: new Date().toISOString(),
-            creates: plan.creates,
-            updates: plan.updates,
-            links: plan.links,
-            skips: plan.skips,
-          });
-          setSyncVersion((value) => value + 1);
-        } catch {
-          setError('นำเข้าข้อมูลแล้ว แต่บันทึกเวลาซิงก์ล่าสุดไม่สำเร็จ');
-        }
-      }
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -138,25 +119,6 @@ export default function TruckExcelPanel({
   }
   return (
     <section className="excel-panel content-stack">
-      <TruckSheetsPanel
-        owner={actor}
-        syncVersion={syncVersion}
-        disabled={busy}
-        onBusy={(value) => {
-          setBusy(value);
-          lock.current = value;
-          if (value) {
-            setRows(null);
-            setNotice('');
-            setError('');
-          }
-        }}
-        onRows={(parsed, columns) => {
-          preview(parsed, columns, true);
-          setError('');
-          setNotice('อ่านข้อมูลจาก Google Sheets แล้ว กรุณาตรวจรายการก่อนยืนยัน');
-        }}
-      />
       <div className="drive-actions">
         <button className="secondary" disabled={busy} onClick={() => void download(true)}>
           ดาวน์โหลด Excel ตัวอย่าง

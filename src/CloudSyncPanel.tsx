@@ -1,14 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Data } from './models';
 import { integrityIssues, type CloudRecord } from './syncModel';
 import { exportLocalBackup } from './backup';
-import { workDate, workTimestamp } from './domain';
+import { workDate, workTimestamp, displayDate } from './domain';
+import { type UploadRecord } from './uploads';
+import { getSessionIdentity } from './firebase';
+import { legacyDriveFiles, recoverDriveOriginals } from './driveRecovery';
 
 function title(record: CloudRecord, data: Data) {
   const p = record.payload;
   return 'name' in p
     ? p.name
-    : `${p.date} ${data.masters.find((m) => m.id === p.truckId)?.name ?? p.truckId}`;
+    : `${displayDate(p.date)} ${data.masters.find((m) => m.id === p.truckId)?.name ?? p.truckId}`;
 }
 function Version({ record, data }: { record: CloudRecord | null; data: Data }) {
   if (!record) return <p>ไม่พบฉบับ Cloud</p>;
@@ -16,13 +19,13 @@ function Version({ record, data }: { record: CloudRecord | null; data: Data }) {
   const rows: [string, string][] = [
     ['รายการ', title(record, data)],
     ['สถานะข้อมูล', record.deletedAt ? 'ลบออกจากการใช้งานแล้ว' : 'ยังใช้งานอยู่'],
-    ['แก้ไขล่าสุด', record.updatedAt],
+    ['แก้ไขล่าสุด', workTimestamp(record.updatedAt)],
   ];
   if ('recordType' in p)
     return (
       <div>
         <p>
-          {p.name} · {record.updatedAt}
+          {p.name} · {workTimestamp(record.updatedAt)}
         </p>
         <pre>{JSON.stringify(p.body, null, 2)}</pre>
       </div>
@@ -57,8 +60,8 @@ function Version({ record, data }: { record: CloudRecord | null; data: Data }) {
       ['เบอร์โทรลูกค้า 2', p.customerPhone2 ?? ''],
       ['LINE ID ลูกค้า', p.customerLine ?? ''],
       ['สถานที่', p.location],
-      ['วันเริ่มต้น', p.startDate],
-      ['วันสิ้นสุด', p.endDate],
+      ['วันเริ่มต้น', displayDate(p.startDate ?? '')],
+      ['วันสิ้นสุด', displayDate(p.endDate ?? '')],
       ['สถานะโครงการ', p.status],
       ['รายละเอียด', p.description],
       ['พิกัด', p.latitude === undefined ? '' : `${p.latitude}, ${p.longitude}`],
@@ -99,10 +102,53 @@ export default function CloudSyncPanel({
   onResolve: (key: string, choice: 'local' | 'remote') => Promise<void>;
 }) {
   const [error, setError] = useState('');
+  const [legacy, setLegacy] = useState<UploadRecord[]>([]);
+  const [recovering, setRecovering] = useState(false);
+  const [recoverResult, setRecoverResult] = useState('');
+  useEffect(() => {
+    let alive = true;
+    const refresh = () => {
+      void legacyDriveFiles(owner)
+        .then((files) => {
+          if (alive) setLegacy(files);
+        })
+        .catch(() => {});
+    };
+    refresh();
+    window.addEventListener('construction-uploads-changed', refresh);
+    return () => {
+      alive = false;
+      window.removeEventListener('construction-uploads-changed', refresh);
+    };
+  }, [owner]);
   const entries = Object.entries(data.sync?.entries ?? {});
   const pending = entries.filter(([, entry]) => entry.status === 'pending');
   const conflicts = entries.filter(([, entry]) => entry.status === 'conflict');
   const issues = integrityIssues(data);
+  async function recover() {
+    setRecovering(true);
+    setRecoverResult('');
+    try {
+      const identity = getSessionIdentity();
+      if (!identity?.email) throw Error('กรุณาเข้าสู่ระบบด้วยบัญชีที่ใช้อัปโหลดไฟล์เดิม');
+      const result = await recoverDriveOriginals(owner, identity.email);
+      const left = await legacyDriveFiles(owner);
+      setLegacy(left);
+      setRecoverResult(
+        `ดาวน์โหลดกลับมาในเครื่องแล้ว ${result.recovered.length} ไฟล์${
+          result.failed.length
+            ? ` · ไม่สำเร็จ ${result.failed.length} ไฟล์ (${result.failed
+                .map((item) => `${item.name}: ${item.reason}`)
+                .join(' · ')})`
+            : ''
+        }`,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'กู้คืนไฟล์เดิมไม่สำเร็จ');
+    } finally {
+      setRecovering(false);
+    }
+  }
   async function download() {
     setError('');
     try {
@@ -141,6 +187,19 @@ export default function CloudSyncPanel({
       <button className="secondary" onClick={() => void download()}>
         ดาวน์โหลดข้อมูลสำรองพร้อมไฟล์แนบ
       </button>
+      {Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID) && legacy.length > 0 && (
+        <section aria-label="กู้คืนไฟล์เดิมจาก Google Drive" className="content-stack">
+          <h3>กู้คืนไฟล์เดิมจาก Google Drive</h3>
+          <p>
+            พบ {legacy.length} ไฟล์ที่มีต้นฉบับอยู่บน Google Drive เท่านั้น (อัปโหลดสมัยก่อน)
+            กดดาวน์โหลดกลับมาเก็บในเครื่องครั้งเดียว จากนั้นไฟล์จะอยู่ในข้อมูลสำรอง JSON ทุกฉบับ
+          </p>
+          <button className="secondary" disabled={recovering} onClick={() => void recover()}>
+            {recovering ? 'กำลังดาวน์โหลด…' : `ดาวน์โหลดไฟล์เดิม ${legacy.length} ไฟล์`}
+          </button>
+          {recoverResult && <p role="status">{recoverResult}</p>}
+        </section>
+      )}
       <p>
         ข้อมูลบันทึกในอุปกรณ์ก่อนซิงก์ Cloud การล้างข้อมูลเว็บไซต์อาจทำให้ข้อมูลในเครื่องสูญหาย
         ควรดาวน์โหลดข้อมูลสำรอง JSON พร้อมไฟล์แนบสม่ำเสมอ

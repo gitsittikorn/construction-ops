@@ -1,6 +1,7 @@
 import type { Data } from './models';
 import type { FinanceRate } from './financeModels';
 import type { ReportRow } from './reports';
+import { displayDate } from './domain';
 import { checked, rateAmount, rateFor } from './financeRates';
 
 /** One cell of the trip summary. Money is already in baht, converted once from integer satang. */

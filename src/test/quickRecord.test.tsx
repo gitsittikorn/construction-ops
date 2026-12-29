@@ -7,16 +7,17 @@ import {
   findSession,
   noTeam,
   recordTrip,
+  recordedDates,
   removeTrips,
   truckCards,
   type QuickTrip,
 } from '../quickRecord';
-import { correctDailyTrip } from '../daily';
+import { correctDailyTrip, createDaily } from '../daily';
 import { assertCompanyMutation } from '../companyPermissions';
 import { cacheOwner } from '../workspaceIdentity';
 import { reportRows, reportTotals, reportTable, emptyReportFilter } from '../reports';
-import { workDate } from '../domain';
-import { emptyData, type Data, type Master, type Project } from '../models';
+import { displayDate, shiftDate, workDate } from '../domain';
+import { emptyData, type Data, type Master, type Project, type Trip } from '../models';
 
 const stamp = { createdAt: 'x', updatedAt: 'x' };
 const master = (id: string, kind: Master['kind'], name: string, extra: Partial<Master> = {}) => ({
@@ -165,6 +166,46 @@ describe('quick trip domain', () => {
     ).not.toThrow();
   });
 
+  it('tracks recorded dates per project from sessions and legacy trips only', () => {
+    const legacy: Trip = {
+      ...stamp,
+      id: 'legacy-1',
+      projectId: 'p',
+      date: '2026-10-30',
+      time: '08:00',
+      truckId: 't1',
+      driverId: 'd1',
+      sourceId: 's1',
+      soilType: '',
+      notes: '',
+      syncStatus: 'pending',
+      revision: 1,
+    };
+    let data: Data = { ...base, trips: [legacy] };
+    data = recordTrip(data, trip({ date: '2026-11-01', tripId: 'q1' }), 'owner');
+    data = createDaily(data, 'p', '2026-10-31', 'owner'); // a day with no saved trips
+    expect(recordedDates(data, 'p')).toEqual(new Set(['2026-11-01', '2026-10-30']));
+    const other: Data = { ...data, projects: [...data.projects, { ...project, id: 'q' }] };
+    const q = recordTrip(
+      other,
+      trip({ projectId: 'q', date: '2026-11-01', tripId: 'q2' }),
+      'owner',
+    );
+    expect(recordedDates(q, 'q')).toEqual(new Set(['2026-11-01']));
+    expect(recordedDates(q, 'p').has('2026-11-01')).toBe(true);
+  });
+
+  it('blocks recording before the project start date and in the future', () => {
+    const started: Data = { ...base, projects: [{ ...project, startDate: '2026-11-01' }] };
+    expect(() => recordTrip(started, trip({ date: '2026-10-31' }), 'owner')).toThrow(
+      'วันเริ่มต้นโครงการ',
+    );
+    expect(() => recordTrip(base, trip({ date: shiftDate(workDate(), 1) }), 'owner')).toThrow(
+      'อนาคต',
+    );
+    expect(() => recordTrip(started, trip({ date: '2026-11-01' }), 'owner')).not.toThrow();
+  });
+
   it('filters by team without duplicating trucks and searches driver, province and phone', () => {
     const ids = (team: string, query = '') =>
       truckCards(base, undefined, query, team).map((card) => card.truck.id);
@@ -208,7 +249,9 @@ it('records with one tap, defaults to all teams, blocks a double tap and undoes 
   render(<Harness initial={structuredClone(base)} owner="ui-one" />);
   await screen.findByRole('button', { name: 'บันทึก 1 เที่ยว 80-0001' });
   expect(screen.getByRole('button', { name: 'ทุกทีม' })).toHaveAttribute('aria-pressed', 'true');
-  expect(screen.getByLabelText('วันที่บันทึก')).toHaveValue(workDate());
+  expect(screen.getByRole('button', { name: 'เลือกวันที่บันทึก' })).toHaveTextContent(
+    displayDate(workDate()),
+  );
   await tap('80-0001');
   expect(screen.queryByRole('dialog')).toBeNull();
   await tap('80-0001');
@@ -280,4 +323,126 @@ it('adds and removes trips inside the truck window', async () => {
   });
   expect(todayTrips()).toHaveLength(1);
   expect(screen.getByRole('dialog')).toBeInTheDocument();
+});
+
+// The calendar tests run against the real clock, so they navigate to whichever month holds the
+// target day instead of assuming today sits far from a month boundary.
+const pastDay = () => shiftDate(workDate(), -3);
+const yesterday = () => shiftDate(workDate(), -1);
+const dayButton = (dialog: ReturnType<typeof within>, iso: string, recordedTrip = false) =>
+  dialog.getByRole('button', {
+    name: `${displayDate(iso)}${recordedTrip ? ' · มีรายการบันทึก' : ''}`,
+  });
+function showMonth(dialog: ReturnType<typeof within>, iso: string) {
+  const target = iso.slice(0, 7);
+  for (let steps = 0; steps < 40; steps++) {
+    const shown = document.querySelector('.calendar-nav strong')?.getAttribute('data-month') ?? '';
+    if (shown === target) return;
+    fireEvent.click(
+      dialog.getByRole('button', { name: shown < target ? 'เดือนถัดไป' : 'เดือนก่อนหน้า' }),
+    );
+  }
+  throw Error(`calendar never reached ${target}`);
+}
+const seededPast = () =>
+  recordTrip(structuredClone(base), trip({ date: pastDay(), tripId: 'past-1' }), 'owner');
+
+it('marks recorded days in the calendar and disables empty past and future days', async () => {
+  render(<Harness initial={seededPast()} owner="ui-cal" />);
+  await screen.findByRole('button', { name: 'บันทึก 1 เที่ยว 80-0001' });
+  fireEvent.click(screen.getByRole('button', { name: 'ย้อนหลัง' }));
+  const dialog = within(screen.getByRole('dialog'));
+  showMonth(dialog, pastDay());
+  const recorded = dayButton(dialog, pastDay(), true);
+  expect(recorded).toBeEnabled();
+  expect(recorded.className).toContain('has-trips');
+  const emptyPast = shiftDate(pastDay(), -1);
+  showMonth(dialog, emptyPast);
+  expect(dayButton(dialog, emptyPast)).toBeDisabled();
+  showMonth(dialog, workDate());
+  expect(dayButton(dialog, workDate())).toBeEnabled();
+  if (shiftDate(workDate(), 1).slice(0, 7) === workDate().slice(0, 7))
+    expect(dayButton(dialog, shiftDate(workDate(), 1))).toBeDisabled();
+  // Opening a recorded day switches the page to it, with a backdate notice while the day is open.
+  showMonth(dialog, pastDay());
+  fireEvent.click(dayButton(dialog, pastDay(), true));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('button', { name: 'เลือกวันที่บันทึก' })).toHaveTextContent(
+    displayDate(pastDay()),
+  );
+  expect(screen.getByText(/กำลังดูและบันทึกย้อนหลังวันที่/)).toBeInTheDocument();
+});
+
+it('jumps straight to a recorded yesterday', async () => {
+  const initial = recordTrip(
+    structuredClone(base),
+    trip({ date: yesterday(), tripId: 'y-1' }),
+    'owner',
+  );
+  render(<Harness initial={initial} owner="ui-yesterday" />);
+  await screen.findByRole('button', { name: 'บันทึก 1 เที่ยว 80-0001' });
+  fireEvent.click(screen.getByRole('button', { name: 'เมื่อวาน' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('button', { name: 'เลือกวันที่บันทึก' })).toHaveTextContent(
+    displayDate(yesterday()),
+  );
+});
+
+it('opens the backdate flow when yesterday has no records, and records without empty data', async () => {
+  render(<Harness initial={structuredClone(base)} owner="ui-backdate" />);
+  await screen.findByRole('button', { name: 'บันทึก 1 เที่ยว 80-0001' });
+  fireEvent.click(screen.getByRole('button', { name: 'เมื่อวาน' }));
+  expect(screen.getByText(/เมื่อวานยังไม่มีรายการบันทึก/)).toBeInTheDocument();
+  const dialog = within(screen.getByRole('dialog', { name: 'เพิ่มบันทึกย้อนหลัง' }));
+  showMonth(dialog, yesterday());
+  fireEvent.click(dayButton(dialog, yesterday()));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(stored().workspaces ?? []).toEqual([]); // no empty day is written before a real save
+  await tap('80-0001');
+  const session = stored().workspaces!.find((record) => record.recordType === 'daily')!;
+  expect(session.body.date).toBe(yesterday());
+  expect(session.body.rows[0].tripCount).toBe(1);
+  // The recorded day is immediately selectable in the normal calendar with its indicator.
+  fireEvent.click(screen.getByRole('button', { name: 'ย้อนหลัง' }));
+  const view = within(screen.getByRole('dialog'));
+  showMonth(view, yesterday());
+  expect(dayButton(view, yesterday(), true)).toBeEnabled();
+});
+
+it('keeps backdated picks inside the project start date', async () => {
+  const started: Data = {
+    ...structuredClone(base),
+    projects: [{ ...project, startDate: yesterday() }],
+  };
+  render(<Harness initial={started} owner="ui-start" />);
+  await screen.findByRole('button', { name: 'บันทึก 1 เที่ยว 80-0001' });
+  fireEvent.click(screen.getByRole('button', { name: '+ เพิ่มบันทึกย้อนหลัง' }));
+  const dialog = within(screen.getByRole('dialog'));
+  expect(screen.getByRole('note')?.textContent).toContain(displayDate(yesterday()));
+  showMonth(dialog, yesterday());
+  const before = shiftDate(yesterday(), -2);
+  if (before.slice(0, 7) === yesterday().slice(0, 7))
+    expect(dayButton(dialog, before)).toBeDisabled();
+  expect(dayButton(dialog, yesterday())).toBeEnabled();
+});
+
+it('returns to today when a newly selected project has no records on the open past day', async () => {
+  const initial = seededPast();
+  const two: Data = {
+    ...initial,
+    projects: [...initial.projects, { ...project, id: 'q', name: 'โครงการสอง' }],
+  };
+  render(<Harness initial={two} owner="ui-switch" />);
+  await screen.findByRole('button', { name: 'บันทึก 1 เที่ยว 80-0001' });
+  fireEvent.click(screen.getByRole('button', { name: 'ย้อนหลัง' }));
+  const dialog = within(screen.getByRole('dialog'));
+  showMonth(dialog, pastDay());
+  fireEvent.click(dayButton(dialog, pastDay(), true));
+  expect(screen.getByRole('button', { name: 'เลือกวันที่บันทึก' })).toHaveTextContent(
+    displayDate(pastDay()),
+  );
+  fireEvent.change(screen.getByLabelText('โครงการที่กำลังทำงาน'), { target: { value: 'q' } });
+  expect(screen.getByRole('button', { name: 'เลือกวันที่บันทึก' })).toHaveTextContent(
+    displayDate(workDate()),
+  );
 });

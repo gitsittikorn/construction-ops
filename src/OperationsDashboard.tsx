@@ -68,9 +68,8 @@ export default function OperationsDashboard({
       </p>
       <p>
         คนขับทั้งหมด {data.masters.filter((m) => m.kind === 'driver').length} คน · หลักฐานค้าง{' '}
-        {uploads === null ? 'กำลังตรวจสอบ' : pendingEvidence} รายการ · อัปโหลดล้มเหลว{' '}
-        {uploads === null ? 'กำลังตรวจสอบ' : uploads.filter((u) => u.status === 'error').length}{' '}
-        ไฟล์
+        {uploads === null ? 'กำลังตรวจสอบ' : pendingEvidence} รายการ · ไฟล์ในเครื่อง{' '}
+        {uploads === null ? 'กำลังตรวจสอบ' : uploads.filter((u) => u.blob).length} ไฟล์
       </p>
       {error && <p role="alert">{error}</p>}
       <button onClick={onDaily}>ยืนยันยอดด้วยรูปและลายเซ็น</button>

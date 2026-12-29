@@ -55,15 +55,16 @@ function dependencies() {
     save: vi.fn(putUpload),
   };
 }
-it('keeps the original until both upload verification and metadata succeed', async () => {
+it('keeps the original bytes in the device even after upload and metadata succeed', async () => {
   const item = await queueUpload(crypto.randomUUID(), 'p', '', file());
   const deps = dependencies();
   const result = await processUpload(item, deps);
   expect(result.status).toBe('synced');
-  expect(result.blob).toBeUndefined();
+  // Bytes stay local after the Drive archive so backups always carry them.
+  expect(await result.blob!.text()).toBe('original-photo-content');
   const checkpoints = deps.save.mock.calls.map(([record]) => record);
   expect(checkpoints.find((r) => r.status === 'metadata-pending')?.blob).toBeDefined();
-  expect((await listUploads(item.owner))[0].blob).toBeUndefined();
+  expect(await (await listUploads(item.owner))[0].blob!.text()).toBe('original-photo-content');
   expect(deps.metadata).toHaveBeenCalledOnce();
 });
 it('retains original bytes and stable Drive ID after metadata failure and recovers on retry', async () => {
@@ -78,6 +79,7 @@ it('retains original bytes and stable Drive ID after metadata failure and recove
   const recovered = await processUpload(pending, deps);
   expect(recovered.status).toBe('synced');
   expect(recovered.driveId).toBe(pending.driveId);
+  expect(await recovered.blob!.text()).toBe('original-photo-content');
 });
 it('retains the blob when upload fails and never calls metadata', async () => {
   const item = await queueUpload(crypto.randomUUID(), 'p', '', file());

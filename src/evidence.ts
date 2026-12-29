@@ -310,6 +310,6 @@ export function evidenceStatus(files: UploadRecord[], verified: boolean) {
 export async function storageWarning() {
   const estimate = await navigator.storage?.estimate?.();
   return estimate?.quota && (estimate.usage ?? 0) / estimate.quota > 0.85
-    ? 'พื้นที่เก็บข้อมูลใกล้เต็ม กรุณาอัปโหลดหรือสำรองข้อมูล อย่าล้างข้อมูลเว็บไซต์'
+    ? 'พื้นที่เก็บข้อมูลใกล้เต็ม กรุณาดาวน์โหลดไฟล์ข้อมูลสำรอง อย่าล้างข้อมูลเว็บไซต์'
     : '';
 }

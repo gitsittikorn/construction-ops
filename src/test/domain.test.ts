@@ -8,6 +8,9 @@ import {
   validateMaster,
   workDate,
   workTimestamp,
+  displayDate,
+  displayMonth,
+  shiftDate,
 } from '../domain';
 import { emptyData, type Data, type Trip } from '../models';
 import { persistData, loadData } from '../storage';
@@ -115,6 +118,34 @@ describe('input validation', () => {
   it('formats work timestamps in Bangkok even across the UTC date boundary', () => {
     expect(workTimestamp('2026-11-05T17:30:00Z')).toContain('06/11/2569');
     expect(workTimestamp('legacy')).toBe('legacy');
+  });
+  it('displays dates as dd/mm/yyyy in the Buddhist Era and keeps storage ISO', () => {
+    expect(displayDate('2026-11-06')).toBe('06/11/2569');
+    expect(displayDate('2027-01-01')).toBe('01/01/2570');
+    expect(displayDate('2028-02-29')).toBe('29/02/2571');
+    expect(displayDate('0999-12-31')).toBe('31/12/1542');
+  });
+  it('returns invalid display dates unchanged instead of throwing', () => {
+    expect(displayDate('2026-02-30')).toBe('2026-02-30');
+    expect(displayDate('2026-13-01')).toBe('2026-13-01');
+    expect(displayDate('legacy')).toBe('legacy');
+    expect(displayDate('')).toBe('');
+    expect(displayDate('06/11/2569')).toBe('06/11/2569');
+  });
+  it('displays month keys as mm/yyyy in the Buddhist Era', () => {
+    expect(displayMonth('2026-12')).toBe('12/2569');
+    expect(displayMonth('2027-01')).toBe('01/2570');
+    expect(displayMonth('2027-13')).toBe('2027-13');
+    expect(displayMonth('weekly')).toBe('weekly');
+  });
+  it('shifts ISO dates by whole calendar days across month and year ends', () => {
+    expect(shiftDate('2026-12-09', -1)).toBe('2026-12-08');
+    expect(shiftDate('2026-12-01', -1)).toBe('2026-11-30');
+    expect(shiftDate('2026-02-28', 1)).toBe('2026-03-01');
+    expect(shiftDate('2028-02-28', 1)).toBe('2028-02-29'); // leap year
+    expect(shiftDate('2026-12-31', 1)).toBe('2027-01-01');
+    expect(shiftDate('legacy', 1)).toBe('legacy');
+    expect(shiftDate('2026-02-30', 1)).toBe('2026-02-30'); // not a real calendar date
   });
   it('requires a project name and ordered dates', () => {
     expect(() => validateProject({ ...project, name: ' ' })).toThrow();

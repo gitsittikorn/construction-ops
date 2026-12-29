@@ -130,7 +130,7 @@ for (const viewport of [
       statuses: ['pending', 'pending'],
       bytes: 'test',
       folder: '',
-      uploadStatus: 'error',
+      uploadStatus: 'pending',
     });
     await openMenu(page, 'ประวัติแบบเดิม');
     await page.getByLabel('มุมมองเที่ยวรถ', { exact: true }).selectOption('duplicates');

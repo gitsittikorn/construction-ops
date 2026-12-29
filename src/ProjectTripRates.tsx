@@ -3,7 +3,7 @@ import SearchableSelect from './SearchableSelect';
 import type { Data, Project } from './models';
 import type { FinanceRate } from './financeModels';
 import { addFinanceRate, financeRecords, financeVersion, parseBaht, baht } from './finance';
-import { workDate } from './domain';
+import { workDate, displayDate, workTimestamp } from './domain';
 import { connectionMessage } from './async';
 
 const blank = () => ({ partyId: '', effectiveFrom: workDate(), amount: '', reason: '' });
@@ -169,7 +169,7 @@ export default function ProjectTripRates({
               {rates.map((rate) => (
                 <tr key={rate.id}>
                   <td>{truckName(rate.partyId)}</td>
-                  <td>{rate.effectiveFrom}</td>
+                  <td>{displayDate(rate.effectiveFrom)}</td>
                   <td>{baht(rate.satang)}</td>
                   <td>{rate.unit === 'trip' ? 'บาท/เที่ยว' : 'บาท/m³'}</td>
                   <td>
@@ -177,7 +177,7 @@ export default function ProjectTripRates({
                     {replaced(rate) ? ' (ถูกแทนที่)' : ''}
                   </td>
                   <td>{rate.reason}</td>
-                  <td>{new Date(rate.at).toLocaleString('th-TH')}</td>
+                  <td>{workTimestamp(rate.at)}</td>
                   <td>
                     {!replaced(rate) && (
                       <button
