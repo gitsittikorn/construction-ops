@@ -63,3 +63,31 @@ it('runs normally on the canonical address without touching legacy storage', () 
   expect(screen.getByText('Business UI')).toBeVisible();
   expect(legacyOriginHasData).not.toHaveBeenCalled();
 });
+
+const alias = 'https://khok-kloi-backhoe-engineering.firebaseapp.com/';
+const published = 'https://khok-kloi-backhoe-engineering.web.app/';
+
+it('redirects the empty firebaseapp.com alias to the published address', async () => {
+  vi.mocked(legacyOriginHasData).mockResolvedValue(false);
+  const navigate = vi.fn();
+  render(
+    <LocalOriginGate url={alias} navigate={navigate}>
+      <p>Business UI</p>
+    </LocalOriginGate>,
+  );
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith(published));
+  expect(screen.queryByText('Business UI')).not.toBeInTheDocument();
+});
+it('offers a backup instead of redirecting when the alias still holds records', async () => {
+  vi.mocked(legacyOriginHasData).mockResolvedValue(true);
+  vi.mocked(legacyRecoveryOwners).mockResolvedValue(['local']);
+  const navigate = vi.fn();
+  render(
+    <LocalOriginGate url={alias} navigate={navigate}>
+      <p>Business UI</p>
+    </LocalOriginGate>,
+  );
+  expect(await screen.findByRole('button', { name: 'ดาวน์โหลดข้อมูลก่อนล็อกอิน' })).toBeVisible();
+  expect(navigate).not.toHaveBeenCalled();
+  expect(screen.getByRole('link', { name: /เปิดที่อยู่หลัก/ })).toHaveAttribute('href', published);
+});

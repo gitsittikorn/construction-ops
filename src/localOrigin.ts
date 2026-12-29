@@ -2,10 +2,18 @@ import type { Data } from './models';
 import { openLocalDatabase } from './storage';
 import { actorUid } from './workspaceIdentity';
 
-export function canonicalLocalUrl(value: string): string | null {
+// Firebase Hosting cannot remove its default firebaseapp.com domain and sign-in still
+// uses it, so the app itself sends visitors to the single published address.
+const aliases: Record<string, string> = {
+  '127.0.0.1': 'localhost',
+  'khok-kloi-backhoe-engineering.firebaseapp.com': 'khok-kloi-backhoe-engineering.web.app',
+};
+
+export function canonicalUrl(value: string): string | null {
   const url = new URL(value);
-  if (url.hostname !== '127.0.0.1' || !['http:', 'https:'].includes(url.protocol)) return null;
-  url.hostname = 'localhost';
+  if (!Object.hasOwn(aliases, url.hostname) || !['http:', 'https:'].includes(url.protocol))
+    return null;
+  url.hostname = aliases[url.hostname];
   return url.href;
 }
 

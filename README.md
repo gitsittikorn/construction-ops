@@ -3,7 +3,7 @@
 ## เว็บไซต์ Production
 
 - เปิดใช้งานที่ [Firebase Hosting](https://khok-kloi-backhoe-engineering.web.app/) (URL หลัก)
-- URL สำรองของ Firebase: https://khok-kloi-backhoe-engineering.firebaseapp.com/
+- โดเมน `firebaseapp.com` ของโปรเจกต์ไม่ใช่ที่อยู่ใช้งาน แอปจะส่งต่อไป URL หลัก ถ้าเครื่องนั้นยังมีข้อมูลค้างจะแสดงหน้าสำรองข้อมูลก่อน (โดเมนนี้ยังใช้สำหรับ Google login จึงลบไม่ได้)
 - URL GitHub Pages เดิม (`https://gitsittikorn.github.io/construction-ops/`) ตอบ HTTP 404 ณ 2026-12-18 และไม่ใช่ Production สำหรับ Google login
 - การ push เข้า `main` ไม่ได้ deploy Firebase Hosting อัตโนมัติ ดูวิธี build และเผยแพร่ที่ [Roadmap progress](docs/ROADMAP_PROGRESS.md)
 

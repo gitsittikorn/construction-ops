@@ -1,4 +1,4 @@
-import { canonicalLocalUrl, legacyOriginHasData, legacyRecoveryOwners } from '../localOrigin';
+import { canonicalUrl, legacyOriginHasData, legacyRecoveryOwners } from '../localOrigin';
 import { openLocalDatabase, persistData } from '../storage';
 import { emptyData } from '../models';
 import { cacheOwner } from '../workspaceIdentity';
@@ -6,11 +6,19 @@ import { fixture } from './syncFixtures';
 import { Blob as NodeBlob } from 'node:buffer';
 
 it('chooses the localhost address while retaining navigation and leaving other domains alone', () => {
-  expect(canonicalLocalUrl('http://127.0.0.1:5173/path?q=1#daily')).toBe(
+  expect(canonicalUrl('http://127.0.0.1:5173/path?q=1#daily')).toBe(
     'http://localhost:5173/path?q=1#daily',
   );
-  expect(canonicalLocalUrl('http://localhost:5173/')).toBeNull();
-  expect(canonicalLocalUrl('https://example.com/')).toBeNull();
+  expect(canonicalUrl('http://localhost:5173/')).toBeNull();
+  expect(canonicalUrl('https://example.com/')).toBeNull();
+});
+
+it('sends the firebaseapp.com alias to web.app and leaves the published address alone', () => {
+  expect(canonicalUrl('https://khok-kloi-backhoe-engineering.firebaseapp.com/path?q=1#daily')).toBe(
+    'https://khok-kloi-backhoe-engineering.web.app/path?q=1#daily',
+  );
+  expect(canonicalUrl('https://khok-kloi-backhoe-engineering.web.app/')).toBeNull();
+  expect(canonicalUrl('https://another-project.firebaseapp.com/')).toBeNull();
 });
 
 it('does not leave behind records in another account, immutable backup or upload store', async () => {

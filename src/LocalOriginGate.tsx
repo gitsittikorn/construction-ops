@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { configured, getSessionIdentity, login, observeAuth } from './firebase';
 import { exportLocalBackup } from './backup';
-import { canonicalLocalUrl, legacyOriginHasData, legacyRecoveryOwners } from './localOrigin';
+import { canonicalUrl, legacyOriginHasData, legacyRecoveryOwners } from './localOrigin';
 import { actorUid } from './workspaceIdentity';
 const replaceLocation = (target: string) => location.replace(target);
 
@@ -14,7 +14,7 @@ export default function LocalOriginGate({
   url?: string;
   navigate?: (target: string) => void;
 }) {
-  const target = canonicalLocalUrl(url);
+  const target = canonicalUrl(url);
   const [state, setState] = useState<'checking' | 'recovery' | 'blocked'>('checking');
   const [error, setError] = useState('');
   const [owners, setOwners] = useState<string[]>([]);
@@ -61,6 +61,8 @@ export default function LocalOriginGate({
     };
   }, [target, state]);
   if (!target) return children;
+  const from = new URL(url).hostname;
+  const to = new URL(target).hostname;
   async function download(owner: string) {
     setBusy(true);
     setError('');
@@ -74,7 +76,7 @@ export default function LocalOriginGate({
       const href = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = href;
-      link.download = 'construction-ops-127-backup.json';
+      link.download = 'construction-ops-old-address-backup.json';
       link.click();
       setTimeout(() => URL.revokeObjectURL(href), 1000);
     } catch (e) {
@@ -85,7 +87,7 @@ export default function LocalOriginGate({
   }
   return (
     <main className="panel padded content-stack" aria-label="ข้อมูลจากที่อยู่เว็บเดิม">
-      <h1>ใช้ localhost เป็นที่อยู่หลัก</h1>
+      <h1>ใช้ {to} เป็นที่อยู่หลัก</h1>
       {state === 'checking' ? (
         <p role="status">กำลังตรวจข้อมูลเดิมก่อนเปลี่ยนที่อยู่…</p>
       ) : state === 'blocked' ? (
@@ -95,11 +97,11 @@ export default function LocalOriginGate({
       ) : (
         <>
           <p>
-            พบข้อมูลเดิมใน 127.0.0.1 ซึ่งแยกจาก localhost ข้อมูลเดิมยังอยู่ครบในที่เก็บเดิม
+            พบข้อมูลเดิมใน {from} ซึ่งแยกจาก {to} ข้อมูลเดิมยังอยู่ครบในที่เก็บเดิม
             หน้านี้ใช้สำรองข้อมูลก่อนย้ายไปที่อยู่หลัก
           </p>
           <p>
-            ดาวน์โหลดสำรอง แล้วเข้าสู่บัญชีและบริษัทเดิมที่ localhost
+            ดาวน์โหลดสำรอง แล้วเข้าสู่บัญชีและบริษัทเดิมที่ {to}
             เปิดซิงก์และสำรองข้อมูลเพื่อตรวจรายการก่อนนำเข้า
             ข้อมูลที่ยังรอซิงก์จะไม่ถูกนับว่ายืนยันจาก Cloud
           </p>
@@ -127,7 +129,7 @@ export default function LocalOriginGate({
             </button>
           ))}
           <a className="button primary" href={target}>
-            เปิดที่อยู่หลัก localhost
+            เปิดที่อยู่หลัก {to}
           </a>
         </>
       )}
