@@ -62,7 +62,7 @@ it.each(['queue error', 'conflict', 'missing reference'])(
       expect(screen.getByText('ตรวจสอบข้อมูลขัดแย้ง: Site')).toBeInTheDocument();
     if (problem === 'missing reference')
       expect(screen.getByText(/พบความสัมพันธ์ข้อมูลที่ต้องตรวจสอบ/)).toBeInTheDocument();
-    openMenu('ภาพรวม');
+    openMenu('โครงการ');
     expect(nav.getByRole('status', { name: attention })).toBeInTheDocument();
     expect(
       screen.queryByRole('region', { name: 'ความปลอดภัยและซิงก์ข้อมูล' }),

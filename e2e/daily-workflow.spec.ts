@@ -4,8 +4,8 @@ import { readFile } from 'node:fs/promises';
 
 async function seed(page: Page) {
   await page.goto('/');
-  await openMenu(page, 'ภาพรวม');
-  await expect(page.getByText('เริ่มต้นโครงการแรก', { exact: true })).toBeVisible();
+  await openMenu(page, 'โครงการ');
+  await expect(page.getByText('ยังไม่มีโครงการ', { exact: true })).toBeVisible();
   await page.evaluate(async () => {
     const module = '/src/storage.ts';
     const { persistData } = await import(module);
@@ -43,7 +43,7 @@ async function seed(page: Page) {
     });
   });
   await page.reload();
-  await openMenu(page, 'ภาพรวม');
+  await openMenu(page, 'โครงการ');
 }
 async function createRow(page: Page) {
   await openMenu(page, 'ยืนยันยอดประจำวัน');
@@ -71,7 +71,7 @@ test('P2: Bangkok midnight, multiple trucks, per-trip correction and preserved c
     }));
   });
   await page.reload();
-  await openMenu(page, 'ภาพรวม');
+  await openMenu(page, 'โครงการ');
   await createRow(page);
   await expect(page.getByLabel('วันที่ทำงาน', { exact: true })).toHaveValue('2026-11-07');
   await page.getByLabel('รถทำงาน', { exact: true }).selectOption('truck2');
@@ -103,7 +103,7 @@ test('P2: Bangkok midnight, multiple trucks, per-trip correction and preserved c
   await page.getByRole('button', { name: 'บันทึกแก้ไขเที่ยว', exact: true }).click();
   await expect(page.getByText(/เที่ยวบันทึก 6 · ปริมาตร 89 m³/)).toBeVisible();
   await page.reload();
-  await openMenu(page, 'ภาพรวม');
+  await openMenu(page, 'โครงการ');
   await openMenu(page, 'ยืนยันยอดประจำวัน');
   await expect(page.getByText(/เที่ยวบันทึก 6 · ปริมาตร 89 m³/)).toBeVisible();
 });
@@ -140,7 +140,7 @@ for (const viewport of [
       'มีอยู่แล้ว',
     );
     await page.reload();
-    await openMenu(page, 'ภาพรวม');
+    await openMenu(page, 'โครงการ');
     const data = await page.evaluate(async () => {
       const path = '/src/storage.ts';
       return (await import(path)).loadData('local');
@@ -270,7 +270,7 @@ test('one photo and a touch signature confirm a truck without any upload or day 
   await confirmButton(page).click();
   await expect(confirmedCell(page)).toBeVisible();
   await page.reload();
-  await openMenu(page, 'ภาพรวม');
+  await openMenu(page, 'โครงการ');
   await openMenu(page, 'ยืนยันยอดประจำวัน');
   await expect(confirmedCell(page)).toBeVisible();
   await page.getByRole('button', { name: 'ดูหลักฐาน 00123', exact: true }).click();
@@ -399,9 +399,7 @@ test('P3: content deduplication and interrupted upload preserve original bytes u
   expect(new Set(result.ids)).toEqual(new Set(['synthetic-stable']));
 });
 
-test('business XLSX/CSV and survey history use persisted values and produce downloadable files', async ({
-  page,
-}) => {
+test('business XLSX/CSV use persisted values and produce downloadable files', async ({ page }) => {
   await seed(page);
   await createRow(page);
   await openMenu(page, 'รายงาน');
@@ -414,28 +412,6 @@ test('business XLSX/CSV and survey history use persisted values and produce down
     if (label.endsWith('CSV')) expect(bytes.toString('utf8')).toContain("'00123");
     else expect(bytes.subarray(0, 2).toString()).toBe('PK');
   }
-  await openMenu(page, 'สำรวจและคำนวณ');
-  await page.getByLabel('ระดับ BM (m)', { exact: true }).fill('100');
-  await page.getByLabel('ระดับแบบที่จุดกำเนิด (m)', { exact: true }).fill('101');
-  await page.getByLabel('กว้างแปลง (m)', { exact: true }).fill('10');
-  await page.getByLabel('ยาวแปลง (m)', { exact: true }).fill('10');
-  await page.getByRole('button', { name: 'สร้าง / ปรับกริดตามขนาดแปลง', exact: true }).click();
-  await expect(page.getByText(/ถมแน่น 100.000 m³/)).toBeVisible();
-  await page.getByRole('button', { name: 'บันทึกประวัติสำรวจ', exact: true }).click();
-  const id = await page.evaluate(async () => {
-    const path = '/src/storage.ts';
-    return (await (await import(path)).loadData('local')).workspaces.find(
-      (r: any) => r.recordType === 'survey',
-    ).id;
-  });
-  await page.reload();
-  await openMenu(page, 'ภาพรวม');
-  await openMenu(page, 'สำรวจและคำนวณ');
-  await page.getByLabel('ประวัติงานสำรวจ', { exact: true }).selectOption(id);
-  await expect(page.getByLabel('ระดับ BM (m)', { exact: true })).toHaveValue('100');
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'ส่งออกสำรวจ Excel', exact: true }).click();
-  expect((await download).suggestedFilename()).toBe('survey-grid.xlsx');
 });
 
 test('production PWA caches lazy assets and preserves pending data through offline reload and first offline XLSX export', async ({
@@ -445,14 +421,14 @@ test('production PWA caches lazy assets and preserves pending data through offli
   const failures: string[] = [];
   page.on('pageerror', (error) => failures.push(error.message));
   await page.goto('http://localhost:5175/construction-ops/');
-  await openMenu(page, 'ภาพรวม');
-  await expect(page.getByText('เริ่มต้นโครงการแรก', { exact: true })).toBeVisible();
+  await openMenu(page, 'โครงการ');
+  await expect(page.getByText('ยังไม่มีโครงการ', { exact: true })).toBeVisible();
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
   await page.reload();
-  await openMenu(page, 'ภาพรวม');
-  await expect(page.getByText('เริ่มต้นโครงการแรก', { exact: true })).toBeVisible();
+  await openMenu(page, 'โครงการ');
+  await expect(page.getByText('ยังไม่มีโครงการ', { exact: true })).toBeVisible();
   await page.getByRole('navigation').getByRole('button', { name: 'โครงการ', exact: true }).click();
   await page.getByRole('button', { name: 'เพิ่มโครงการ', exact: true }).click();
   await page.getByLabel('ชื่อโครงการ', { exact: true }).fill('PWA offline project');
@@ -462,7 +438,7 @@ test('production PWA caches lazy assets and preserves pending data through offli
   ).toBeVisible();
   await context.setOffline(true);
   await page.reload();
-  await openMenu(page, 'ภาพรวม');
+  await openMenu(page, 'โครงการ');
   await expect(page.getByText('PWA offline project', { exact: true })).toBeVisible();
   await openMenu(page, 'รายงาน');
   const event = page.waitForEvent('download');
@@ -477,8 +453,8 @@ test('P2/P3: production daily trips and original evidence survive a genuinely of
   context,
 }) => {
   await page.goto('http://localhost:5175/construction-ops/');
-  await openMenu(page, 'ภาพรวม');
-  await expect(page.getByText('เริ่มต้นโครงการแรก', { exact: true })).toBeVisible();
+  await openMenu(page, 'โครงการ');
+  await expect(page.getByText('ยังไม่มีโครงการ', { exact: true })).toBeVisible();
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -535,7 +511,7 @@ test('P2/P3: production daily trips and original evidence survive a genuinely of
     database.close();
   });
   await page.reload();
-  await openMenu(page, 'ภาพรวม');
+  await openMenu(page, 'โครงการ');
   await openMenu(page, 'ยืนยันยอดประจำวัน');
   await page.getByLabel('รถทำงาน', { exact: true }).selectOption('truck');
   await page.getByLabel('คนขับทำงาน', { exact: true }).selectOption('driver');
@@ -547,7 +523,7 @@ test('P2/P3: production daily trips and original evidence survive a genuinely of
   await page.getByRole('button', { name: 'ยืนยัน 00123', exact: true }).click();
   await confirm(page, 'offline-driver.png');
   await page.reload();
-  await openMenu(page, 'ภาพรวม');
+  await openMenu(page, 'โครงการ');
   await openMenu(page, 'ยืนยันยอดประจำวัน');
   await expect(page.getByText(/เที่ยวบันทึก 1 · ปริมาตร 12 m³/)).toBeVisible();
   await page.getByRole('button', { name: 'ดูหลักฐาน 00123', exact: true }).click();
@@ -655,7 +631,7 @@ test('P6: calendar reports apply date filters before grouping and export Bangkok
     });
   });
   await page.reload();
-  await openMenu(page, 'ภาพรวม');
+  await openMenu(page, 'โครงการ');
   await openMenu(page, 'รายงาน');
   await page.getByLabel('รูปแบบรายงาน', { exact: true }).selectOption('weekly');
   const rows = page.locator('section[aria-label="รายงานธุรกิจ"] tbody tr');
@@ -686,94 +662,6 @@ test('P6: calendar reports apply date filters before grouping and export Bangkok
     'ยังไม่พบรายการในช่วงที่เลือก ลองเปลี่ยนวันที่หรือกดล้างตัวกรองรายงาน',
   );
   await expect(rows.getByRole('cell')).toHaveCount(1);
-});
-
-test('P7: survey import previews safely, rejects stale/invalid data, persists exact levels and roundtrips XLSX with correct Y orientation', async ({
-  page,
-}) => {
-  await seed(page);
-  await openMenu(page, 'สำรวจและคำนวณ');
-  for (const label of ['กว้างแปลง (m)', 'ยาวแปลง (m)', 'ระยะกริด X (m)', 'ระยะกริด Y (m)'])
-    await page.getByLabel(label, { exact: true }).fill('10');
-  await page.getByLabel('ระดับ BM (m)', { exact: true }).fill('0');
-  await page.getByLabel('ระดับแบบที่จุดกำเนิด (m)', { exact: true }).fill('1');
-  await page.getByLabel('ผิวออกแบบ', { exact: true }).selectOption('custom');
-  await page.getByRole('button', { name: 'สร้าง / ปรับกริดตามขนาดแปลง', exact: true }).click();
-  const input = page.getByLabel('นำเข้าจุดสำรวจ CSV / Excel', { exact: true });
-  const csv = Buffer.from(
-    '\uFEFFจุด,X m,Y m,ระดับเดิม m,ระดับแบบ m\r\nG0-0,0,0,-1,1\r\nG1-0,10,0,-1,1\r\nG0-1,0,10,-1,1\r\nG1-1,10,10,-1,1',
-    'utf8',
-  );
-  const upload = () =>
-    input.setInputFiles({ name: 'points.csv', mimeType: 'text/csv', buffer: csv });
-  await upload();
-  await expect(page.getByRole('region', { name: 'ตัวอย่างนำเข้าจุดสำรวจ' })).toContainText('4 จุด');
-  await expect(page.getByLabel('ระดับเดิม G0-0', { exact: true })).toHaveValue('0');
-  await page.getByLabel('ระดับ BM (m)', { exact: true }).fill('1');
-  await page.getByRole('button', { name: 'ยืนยันนำเข้าจุดสำรวจ', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('ข้อมูลสำรวจเปลี่ยน');
-  await expect(page.getByLabel('ระดับเดิม G0-0', { exact: true })).toHaveValue('0');
-  await page.getByLabel('ระดับ BM (m)', { exact: true }).fill('0');
-  await upload();
-  await page.getByRole('button', { name: 'ยืนยันนำเข้าจุดสำรวจ', exact: true }).click();
-  await expect(page.getByLabel('ระดับเดิม G0-0', { exact: true })).toHaveValue('-1');
-  await expect(page.getByText(/ถมแน่น 200.000 m³/)).toBeVisible();
-  const grid = page.getByRole('img', { name: 'กริดระดับเดิม แบบ และตัดถม', exact: true });
-  await expect(grid.locator('circle[data-point-id="G0-0"]')).toHaveAttribute('cy', '10');
-  await expect(grid.locator('circle[data-point-id="G0-1"]')).toHaveAttribute('cy', '0');
-  await page.getByRole('button', { name: 'บันทึกประวัติสำรวจ', exact: true }).click();
-  const id = await page.evaluate(async () => {
-    const path = '/src/storage.ts';
-    return (await (await import(path)).loadData('local')).workspaces.find(
-      (record: any) => record.recordType === 'survey',
-    ).id;
-  });
-  await page.reload();
-  await openMenu(page, 'ภาพรวม');
-  await openMenu(page, 'สำรวจและคำนวณ');
-  await page.getByLabel('ประวัติงานสำรวจ', { exact: true }).selectOption(id);
-  await expect(page.getByLabel('ระดับเดิม G0-0', { exact: true })).toHaveValue('-1');
-  await input.setInputFiles({
-    name: 'bad.csv',
-    mimeType: 'text/csv',
-    buffer: Buffer.from('bad,header\r\n1,2'),
-  });
-  await expect(page.getByRole('alert')).toContainText('หัวตาราง');
-  await expect(page.getByLabel('ระดับเดิม G0-0', { exact: true })).toHaveValue('-1');
-  const event = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'ส่งออกสำรวจ Excel', exact: true }).click();
-  const bytes = await readFile((await (await event).path())!);
-  // A tiny archive can declare enormous XML output; reject it before decompression.
-  const oversizedArchive = Buffer.from(bytes);
-  let directory = -1;
-  for (let at = oversizedArchive.length - 22; at >= 0; at--) {
-    if (oversizedArchive.readUInt32LE(at) === 0x06054b50) {
-      directory = oversizedArchive.readUInt32LE(at + 16);
-      break;
-    }
-  }
-  expect(directory).toBeGreaterThanOrEqual(0);
-  oversizedArchive.writeUInt32LE(1024 * 1024 * 1024, directory + 24);
-  await input.setInputFiles({
-    name: 'oversized-expansion.xlsx',
-    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    buffer: oversizedArchive,
-  });
-  await expect(page.getByRole('alert')).toContainText('หลังแตกไฟล์');
-  await expect(page.getByLabel('ระดับเดิม G0-0', { exact: true })).toHaveValue('-1');
-  await expect(page.getByRole('region', { name: 'ตัวอย่างนำเข้าจุดสำรวจ' })).toHaveCount(0);
-
-  await page.getByLabel('ระดับเดิม G0-0', { exact: true }).fill('0');
-  await input.setInputFiles({
-    name: 'roundtrip.xlsx',
-    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    buffer: bytes,
-  });
-  await expect(page.getByRole('region', { name: 'ตัวอย่างนำเข้าจุดสำรวจ' })).toContainText('4 จุด');
-  await page.getByRole('button', { name: 'ยืนยันนำเข้าจุดสำรวจ', exact: true }).click();
-  await expect(page.getByLabel('ระดับเดิม G0-0', { exact: true })).toHaveValue('-1');
-  await page.getByLabel('ระดับเดิม G1-0', { exact: true }).fill('1');
-  await expect(grid.locator('line[data-contour-level]').first()).toBeVisible();
 });
 
 test('P8: coarse-pointer tablet targets remain usable and report controls work by keyboard', async ({
@@ -871,7 +759,7 @@ test('preferred project persists without replacing an existing daily draft; dupl
     }));
   });
   await page.reload();
-  await openMenu(page, 'ภาพรวม');
+  await openMenu(page, 'โครงการ');
   const nav = page.getByRole('navigation');
   await nav.getByRole('button', { name: 'การตั้งค่า', exact: true }).click();
   await page.getByLabel('เลือกโครงการเริ่มต้น', { exact: true }).selectOption('p2');
@@ -884,7 +772,7 @@ test('preferred project persists without replacing an existing daily draft; dupl
     )
     .toBe('p2');
   await page.reload();
-  await openMenu(page, 'ภาพรวม');
+  await openMenu(page, 'โครงการ');
   await openMenu(page, 'ยืนยันยอดประจำวัน');
   await expect(page.getByLabel('โครงการทำงาน', { exact: true })).toHaveValue('p2');
   await page.getByLabel('โครงการทำงาน', { exact: true }).selectOption('p');
@@ -896,7 +784,7 @@ test('preferred project persists without replacing an existing daily draft; dupl
   await duplicates.getByRole('button', { name: 'บันทึกผลตรวจเที่ยวซ้ำ', exact: true }).click();
   await expect(duplicates.getByRole('status')).toContainText('ยืนยันว่าเป็นคนละเที่ยว');
   await page.reload();
-  await openMenu(page, 'ภาพรวม');
+  await openMenu(page, 'โครงการ');
   await openMenu(page, 'ยืนยันยอดประจำวัน');
   await expect(page.getByLabel('โครงการทำงาน', { exact: true })).toHaveValue('p');
   await openMenu(page, 'ประวัติแบบเดิม');

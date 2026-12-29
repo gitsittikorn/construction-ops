@@ -1,14 +1,5 @@
-import { useState } from 'react';
-import {
-  BarChart3,
-  Calculator,
-  Database,
-  FolderOpen,
-  LayoutDashboard,
-  Settings,
-  Truck,
-} from 'lucide-react';
-import { extraPages, mainMenu, pageTitles, subTitles } from './navigation';
+import { BarChart3, Database, FolderOpen, Settings, Truck } from 'lucide-react';
+import { mainMenu, subTitles } from './navigation';
 
 const icons = {
   record: Truck,
@@ -16,26 +7,19 @@ const icons = {
   masters: Database,
   reports: BarChart3,
   settings: Settings,
-  overview: LayoutDashboard,
-  finance: BarChart3,
-  survey: Calculator,
 };
 
 export default function SideNav({
   page,
-  canManage,
   pending,
   attention,
   onNavigate,
 }: {
   page: string;
-  canManage: boolean;
   pending: number;
   attention: boolean;
   onNavigate: (page: string) => void;
 }) {
-  const [extraOpen, setExtraOpen] = useState(false);
-  const inExtra = (extraPages as readonly string[]).includes(page);
   const warning = (
     <span
       id="sync-attention"
@@ -87,35 +71,6 @@ export default function SideNav({
           </div>
         );
       })}
-      <div className="nav-item nav-extra">
-        <button
-          className="nav-more"
-          aria-expanded={extraOpen || inExtra}
-          onClick={() => setExtraOpen((value) => !value)}
-        >
-          <span className="nav-label">เครื่องมือเพิ่มเติม</span>
-        </button>
-        {(extraOpen || inExtra) && (
-          <div className="nav-sub">
-            {extraPages
-              .filter((id) => canManage || id !== 'finance')
-              .map((id) => {
-                const Icon = icons[id];
-                return (
-                  <button
-                    key={id}
-                    aria-label={pageTitles[id]}
-                    aria-current={page === id ? 'page' : undefined}
-                    onClick={() => onNavigate(id)}
-                  >
-                    <Icon size={16} aria-hidden="true" />
-                    <span className="nav-label">{pageTitles[id]}</span>
-                  </button>
-                );
-              })}
-          </div>
-        )}
-      </div>
     </nav>
   );
 }

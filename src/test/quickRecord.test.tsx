@@ -5,6 +5,7 @@ import {
   daySummary,
   dayTrips,
   findSession,
+  latestRecordedDays,
   noTeam,
   recordTrip,
   recordedDates,
@@ -445,4 +446,42 @@ it('returns to today when a newly selected project has no records on the open pa
   expect(screen.getByRole('button', { name: 'เลือกวันที่บันทึก' })).toHaveTextContent(
     displayDate(workDate()),
   );
+});
+
+describe('hint for days that already have trips', () => {
+  const today = workDate();
+  const past = shiftDate(today, -3);
+  const future = shiftDate(today, 1);
+  const seeded = () => {
+    const data = [past, past].reduce(
+      (next, day) => recordTrip(next, trip({ date: day }), 'owner'),
+      base,
+    );
+    // A future row can only arrive from another device or an import.
+    return { ...data, trips: [{ projectId: 'p', date: future } as Trip] };
+  };
+
+  it('lists recorded days up to today and ignores future days and other projects', () => {
+    expect(latestRecordedDays(seeded(), 'p', today)).toEqual([{ date: past, trips: 2 }]);
+    expect(latestRecordedDays(seeded(), 'other', today)).toEqual([]);
+    expect(latestRecordedDays(base, 'p', today)).toEqual([]);
+  });
+
+  it('opens a recorded day from an empty today', async () => {
+    render(<Harness initial={seeded()} owner="ui-hint" />);
+    const hint = await screen.findByRole('group', { name: 'วันที่มีบันทึกเที่ยว' });
+    await act(async () => {
+      fireEvent.click(
+        within(hint).getByRole('button', { name: `${displayDate(past)} (2 เที่ยว)` }),
+      );
+    });
+    expect(screen.queryByRole('group', { name: 'วันที่มีบันทึกเที่ยว' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('เที่ยวทั้งหมดของวัน')).toHaveTextContent('2');
+  });
+
+  it('shows no hint when the project has never been recorded', async () => {
+    render(<Harness initial={structuredClone(base)} owner="ui-nohint" />);
+    await screen.findByRole('button', { name: 'บันทึก 1 เที่ยว 80-0001' });
+    expect(screen.queryByRole('group', { name: 'วันที่มีบันทึกเที่ยว' })).not.toBeInTheDocument();
+  });
 });

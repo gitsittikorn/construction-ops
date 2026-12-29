@@ -39,8 +39,8 @@ test('legacy 127.0.0.1 data is backed up and retained before opening the canonic
   expect(backup.state.trips).toHaveLength(1);
   await page.getByRole('link', { name: 'เปิดที่อยู่หลัก localhost' }).click();
   await expect(page).toHaveURL('http://localhost:5174/');
-  await openMenu(page, 'ภาพรวม');
-  await expect(page.getByText('เริ่มต้นโครงการแรก', { exact: true })).toBeVisible();
+  await openMenu(page, 'โครงการ');
+  await expect(page.getByText('ยังไม่มีโครงการ', { exact: true })).toBeVisible();
   const legacy = await context.newPage();
   await legacy.goto('http://127.0.0.1:5174/');
   await expect(legacy.getByRole('button', { name: 'ดาวน์โหลดข้อมูลก่อนล็อกอิน' })).toBeVisible();

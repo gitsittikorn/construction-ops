@@ -210,10 +210,8 @@ export function integrityIssues(data: Data): string[] {
       if ((id || kind === 'truck') && !masters.some((m) => m.id === id && m.kind === kind))
         issues.push(`เที่ยวรถ ${trip.id}: ไม่พบ ${kind} ${id}`);
   }
-  for (const master of masters)
-    for (const id of master.tagIds ?? [])
-      if (!masters.some((m) => m.id === id && m.kind === 'tag'))
-        issues.push(`ข้อมูล ${master.id}: ไม่พบทีม ${id}`);
+  // Team tags are only grouping labels, so a tag that no longer exists (master.tagIds,
+  // row.teamId) must never block restoring the records that still point at it.
   const workspaceRecords = [...(data.workspaces ?? []), ...(data.deletedWorkspaces ?? [])];
   for (const record of workspaceRecords) {
     if (!projects.has(record.projectId)) issues.push(`งาน ${record.name}: ไม่พบโครงการ`);
@@ -269,7 +267,6 @@ export function integrityIssues(data: Data): string[] {
         for (const [id, kind] of [
           [row.truckId, 'truck'],
           [row.driverId, 'driver'],
-          [row.teamId, 'tag'],
           [row.sourceId, 'source'],
           ...(row.transactions ?? []).flatMap((trip) => [
             [trip.driverId, 'driver'],

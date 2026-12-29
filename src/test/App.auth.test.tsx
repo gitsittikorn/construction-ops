@@ -79,7 +79,7 @@ it('keeps existing data visible when Firebase repeats the same signed-in account
   });
   render(<App />);
   await screen.findByRole('navigation', { name: 'เมนูหลัก' });
-  openMenu('ภาพรวม');
+  openMenu('โครงการ');
   await screen.findByText('Existing project');
   await act(async () => authMock.callback?.({ uid: 'test-owner' }));
   expect(screen.getByText('Existing project')).toBeInTheDocument();

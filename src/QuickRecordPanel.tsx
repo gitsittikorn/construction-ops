@@ -17,6 +17,7 @@ import {
   daySummary,
   dayTrips,
   findSession,
+  latestRecordedDays,
   nextTripDefaults,
   noTeam,
   recordTrip,
@@ -177,6 +178,7 @@ export default function QuickRecordPanel({
   const recorded = recordedDates(data, project);
   const start = data.projects.find((item) => item.id === project)?.startDate ?? '';
   const session = findSession(data, project, date);
+  const latest = latestRecordedDays(data, project, today);
   const state = session?.body.state;
   const cards = truckCards(data, session, query, team, tripState);
   const colors = teamColors(data.masters);
@@ -445,6 +447,16 @@ export default function QuickRecordPanel({
           + เพิ่มบันทึกย้อนหลัง
         </button>
       </div>
+      {!total && !legacy && latest.length > 0 && (
+        <div className="chips" role="group" aria-label="วันที่มีบันทึกเที่ยว">
+          <span>วันที่เลือกยังไม่มีเที่ยว · วันที่มีบันทึก:</span>
+          {latest.map((item) => (
+            <button type="button" key={item.date} onClick={() => applyDate(item.date)}>
+              {displayDate(item.date)} ({item.trips} เที่ยว)
+            </button>
+          ))}
+        </div>
+      )}
       {date < today && state !== 'closed' && (
         <p className="alert" role="note">
           กำลังดูและบันทึกย้อนหลังวันที่ {displayDate(date)} — เที่ยวที่กดบันทึกจะนับในวันนี้

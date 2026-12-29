@@ -90,7 +90,7 @@ for (const viewport of [
   }) => {
     await page.setViewportSize(viewport);
     await page.goto('/');
-    await openMenu(page, 'ภาพรวม');
+    await openMenu(page, 'โครงการ');
     await openMenu(page, 'ซิงก์และสำรองข้อมูล');
     const restore = page.getByRole('region', { name: 'กู้คืนไฟล์สำรอง JSON', exact: true });
     await restore.getByLabel('เลือกไฟล์สำรอง JSON').setInputFiles(file('different-owner'));
@@ -161,7 +161,7 @@ for (const viewport of [
     );
     await context.setOffline(false);
     await page.reload();
-    await openMenu(page, 'ภาพรวม');
+    await openMenu(page, 'โครงการ');
     await openMenu(page, 'ประวัติแบบเดิม');
     await page.getByLabel('มุมมองเที่ยวรถ', { exact: true }).selectOption('duplicates');
     await expect(duplicates.getByRole('status')).toContainText('รอตรวจตั๋วกับหน้างาน');
@@ -193,7 +193,7 @@ test('JSON restore refuses stale previews and recovers after quota failure witho
   page,
 }) => {
   await page.goto('/');
-  await openMenu(page, 'ภาพรวม');
+  await openMenu(page, 'โครงการ');
   await openMenu(page, 'ซิงก์และสำรองข้อมูล');
   const restore = page.getByRole('region', { name: 'กู้คืนไฟล์สำรอง JSON', exact: true });
   await restore.getByLabel('เลือกไฟล์สำรอง JSON').setInputFiles(file());
@@ -255,107 +255,3 @@ test('JSON restore refuses stale previews and recovers after quota failure witho
   await restore.getByRole('button', { name: 'ยืนยันเพิ่มเฉพาะข้อมูลที่ขาด', exact: true }).click();
   await expect(restore.getByRole('status')).toContainText('เพิ่มข้อมูลที่ขาดแล้ว');
 });
-
-for (const viewport of [
-  { name: 'desktop', width: 1440, height: 1000 },
-  { name: 'tablet', width: 800, height: 1280 },
-  { name: 'mobile', width: 390, height: 844 },
-])
-  test(`${viewport.name}: offline rates, payables, expenses, corrections and reload retain immutable financial events`, async ({
-    page,
-    context,
-  }) => {
-    await page.setViewportSize(viewport);
-    await page.goto('/');
-    await openMenu(page, 'ภาพรวม');
-    await expect(page.getByText('เริ่มต้นโครงการแรก', { exact: true })).toBeVisible();
-    const source = data();
-    source.masters.push({ ...source.masters[0], id: 'driver', kind: 'driver', name: 'สมชาย' });
-    source.trips = [{ ...source.trips[0], driverId: 'driver', capacityPerTrip: 12 }];
-    await page.evaluate(async (source: Data) => {
-      const path = '/src/storage.ts';
-      await (await import(path)).updateData('local', () => source);
-    }, source);
-    await openMenu(page, 'การเงินโครงการ');
-    const panel = page.getByRole('region', { name: 'การเงินโครงการ', exact: true });
-    await expect(
-      panel.getByRole('heading', { name: 'เรตราคา ต้นทุน และประมาณการ', exact: true }),
-    ).toBeVisible();
-    await context.setOffline(true);
-    const totals = panel.getByRole('region', { name: 'ยอดประมาณการโครงการ', exact: true });
-    await expect(totals).toContainText('ข้อมูลไม่ครบ');
-    async function add(side: string, amount: string, unit = 'trip') {
-      await panel.getByLabel('ประเภทเรต', { exact: true }).selectOption(side);
-      await panel.getByLabel('วันที่เริ่มใช้เรต', { exact: true }).fill('2026-11-01');
-      await panel.getByLabel('หน่วยราคา', { exact: true }).selectOption(unit);
-      await panel.getByLabel('ราคา บาท', { exact: true }).fill(amount);
-      await panel.getByLabel('เหตุผลเรตราคา', { exact: true }).fill('ตกลงราคาแล้ว');
-      const before = await page.evaluate(async () => {
-        const path = '/src/storage.ts';
-        return (await (await import(path)).loadData('local')).workspaces?.length ?? 0;
-      });
-      await panel.getByRole('button', { name: 'บันทึกเรตราคา', exact: true }).click();
-      await expect
-        .poll(() =>
-          page.evaluate(async () => {
-            const path = '/src/storage.ts';
-            return (await (await import(path)).loadData('local')).workspaces?.length ?? 0;
-          }),
-        )
-        .toBe(before + 1);
-      await expect(panel.getByRole('button', { name: 'บันทึกเรตราคา', exact: true })).toBeEnabled();
-    }
-    await add('revenue', '10.25', 'm3');
-    await add('truck', '50');
-    await add('driver', '0');
-    await expect(totals).toContainText('รายรับที่คำนวณได้ 123.00 บาท');
-    await expect(totals).toContainText('ส่วนต่างที่คำนวณได้ 73.00 บาท');
-    await expect(totals).toContainText('จากเที่ยวที่ยืนยัน 0.00 บาท');
-    await panel.getByLabel('วันที่ค่าใช้จ่าย', { exact: true }).fill('2026-11-06');
-    await panel.getByLabel('จำนวนค่าใช้จ่าย บาท', { exact: true }).fill('20.25');
-    await panel.getByLabel('รายละเอียดค่าใช้จ่าย', { exact: true }).fill('ใบเสร็จน้ำมัน');
-    await panel.getByRole('button', { name: 'บันทึกค่าใช้จ่าย', exact: true }).click();
-    await expect(totals).toContainText('ส่วนต่างที่คำนวณได้ 52.75 บาท');
-    await panel
-      .getByPlaceholder('เหตุผลกลับรายการ', { exact: true })
-      .fill('ใบเสร็จอยู่คนละโครงการ');
-    await panel.getByRole('button', { name: 'กลับรายการค่าใช้จ่าย', exact: true }).click();
-    await expect(totals).toContainText('ค่าใช้จ่ายสุทธิ 0.00 บาท');
-    await expect(
-      panel.getByRole('region', { name: 'ประวัติค่าใช้จ่าย', exact: true }),
-    ).toContainText('กลับรายการแล้ว');
-    await add('revenue', '11', 'm3');
-    await expect(totals).toContainText('ส่วนต่างที่คำนวณได้ 82.00 บาท');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(
-      true,
-    );
-    await context.setOffline(false);
-    await page.reload();
-    await openMenu(page, 'ภาพรวม');
-    await openMenu(page, 'การเงินโครงการ');
-    await expect(totals).toContainText('ส่วนต่างที่คำนวณได้ 82.00 บาท');
-    await panel.getByText('รายละเอียดและเรตที่ใช้คำนวณ 1 แถว', { exact: true }).click();
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      panel.getByRole('button', { name: 'ส่งออกประมาณการ CSV', exact: true }).click(),
-    ]);
-    const exported = await readFile((await download.path())!, 'utf8');
-    expect(exported).toContain('รายรับประมาณการ บาท');
-    expect(exported).toContain('132.00');
-    expect(exported).toContain('50.00');
-    const saved = await page.evaluate(async () => {
-      const path = '/src/storage.ts';
-      return await (await import(path)).loadData('local');
-    });
-    expect(
-      saved.workspaces?.filter((record: { recordType: string }) => record.recordType === 'finance'),
-    ).toHaveLength(6);
-    expect(
-      saved.audit.filter((entry: { action: string }) => entry.action.startsWith('finance-')),
-    ).toHaveLength(6);
-    expect(
-      Object.values(saved.sync.entries).every(
-        (entry) => (entry as { status: string }).status === 'pending',
-      ),
-    ).toBe(true);
-  });

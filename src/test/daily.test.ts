@@ -529,3 +529,27 @@ it('requires reasons for reducing recorded trips or changing an existing reporte
   });
   expect(dailySessions(data)[0].body.rows[0].tripCount).toBe(2);
 });
+
+it('keeps a row editable after its team tag disappeared, without accepting new unknown tags', () => {
+  const data = dailyFixture(),
+    session = dailySessions(data)[0];
+  session.body.rows[0].teamId = 'deleted-team';
+  const edited = saveDailyRow(
+    data,
+    session.id,
+    session.body.version,
+    { ...row, teamId: 'deleted-team', tripCount: 4 },
+    'admin',
+  );
+  expect(dailySessions(edited)[0].body.rows[0].tripCount).toBe(4);
+  expect(integrityIssues(edited)).toEqual([]);
+  expect(() =>
+    saveDailyRow(
+      data,
+      session.id,
+      session.body.version,
+      { ...row, teamId: 'another-unknown', tripCount: 4 },
+      'admin',
+    ),
+  ).toThrow('เลือกข้อมูลพื้นฐานที่เปิดใช้งาน');
+});

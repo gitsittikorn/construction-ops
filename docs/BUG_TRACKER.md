@@ -287,3 +287,5 @@ SEC-DEV-001 remains OPEN: fresh full development audit is **23 moderate**, 0 hig
 - BUG-017 (Medium / sync, preventive, found by review, not reproduced before the fix): a deleted truck could be pushed after its replacement with the same plate and be refused by the plate claim. Truck/tag deletions are now pushed first. Emulator regression: reset then re-import in one sync
 
 Open: the truck sheet itself has incomplete plates (0357, 6942, 80-006), a blank province, province text "สุราษ" and two rows without a name. These are source data and were not altered.
+
+- BUG-018 (High / sync, fixed, reported by the owner 2026-12-29): a browser could not restore anything from Cloud since 29/11 because trucks/drivers pointed at team tags that do not exist there, so newer projects looked lost. Reproduction: pull a master record whose tagIds names a missing tag. Missing team tags are now ignored by the integrity check (references are kept). Regression: src/test/cloudSync.test.ts, src/test/daily.test.ts

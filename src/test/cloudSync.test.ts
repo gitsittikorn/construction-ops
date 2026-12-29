@@ -423,3 +423,32 @@ it('preserves partial acknowledgements and the durable queue when authentication
   expect(remote.get('masters/truck')!.operationId).toBe(operation);
   expect((await loadData(owner)).trips[0].syncStatus).toBe('synced');
 });
+
+describe('team tags that no longer exist', () => {
+  const batch = (records: CloudRecord[]) => ({
+    records: records.map((record) => ({ collection: 'masters' as const, record })),
+    cursors: {},
+  });
+  const tagged = () => {
+    const record = structuredClone(
+      cloudRecords().find((item) => item.collection === 'masters')!,
+    ).record;
+    record.payload = { ...record.payload, tagIds: ['deleted-team'] };
+    return record;
+  };
+
+  it('restores the cloud records instead of rejecting the whole batch', () => {
+    const local = prepareSync(structuredClone(emptyData), structuredClone(emptyData));
+    const merged = mergeCloud(local, batch([tagged()]));
+    expect(merged.masters).toHaveLength(1);
+    expect(merged.masters[0].tagIds).toEqual(['deleted-team']);
+    expect(integrityIssues(merged)).toEqual([]);
+  });
+
+  it('still rejects a truck whose driver is really missing', () => {
+    const record = tagged();
+    record.payload = { ...record.payload, driverId: 'nobody' };
+    const local = prepareSync(structuredClone(emptyData), structuredClone(emptyData));
+    expect(() => mergeCloud(local, batch([record]))).toThrow('ไม่พบคนขับประจำรถ');
+  });
+});

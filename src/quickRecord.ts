@@ -40,6 +40,22 @@ export function recordedDates(data: Data, projectId: string) {
   return dates;
 }
 
+/** The latest days up to `today` that hold trips, so earlier work is one tap away. */
+export function latestRecordedDays(data: Data, projectId: string, today: string, limit = 5) {
+  return [...recordedDates(data, projectId)]
+    .filter((date) => date <= today)
+    .sort((a, b) => b.localeCompare(a))
+    .slice(0, limit)
+    .map((date) => ({
+      date,
+      trips:
+        (findSession(data, projectId, date)?.body.rows ?? []).reduce(
+          (sum, row) => sum + row.tripCount,
+          0,
+        ) + data.trips.filter((t) => t.projectId === projectId && t.date === date).length,
+    }));
+}
+
 const hasTrip = (session: DailySession, tripId: string) =>
   session.body.rows.some((row) =>
     (row.transactions ?? row.trips ?? []).some((trip) => trip.id === tripId),

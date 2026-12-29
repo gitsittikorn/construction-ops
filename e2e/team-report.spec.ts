@@ -6,7 +6,7 @@ import { openMenu } from './nav';
 /** 24 trips on 04/04/69 and 49 on 06/04/69 for eight six-wheel trucks of one team. */
 async function seed(page: Page) {
   await page.goto('/');
-  await openMenu(page, 'ภาพรวม');
+  await openMenu(page, 'โครงการ');
   await page.evaluate(async () => {
     const fixtures = '/src/test/syncFixtures.ts',
       storage = '/src/storage.ts',
@@ -67,7 +67,7 @@ async function seed(page: Page) {
     await (await import(storage)).persistData('local', data);
   });
   await page.reload();
-  await openMenu(page, 'ภาพรวม');
+  await openMenu(page, 'โครงการ');
 }
 
 async function setRate(page: Page) {

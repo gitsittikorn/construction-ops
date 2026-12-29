@@ -1,4 +1,4 @@
-import { openMenu, expandExtra } from './nav';
+import { openMenu } from './nav';
 import { expect, test } from '@playwright/test';
 for (const viewport of [
   { name: 'desktop', width: 1440, height: 1000 },
@@ -10,14 +10,12 @@ for (const viewport of [
   }) => {
     await page.setViewportSize(viewport);
     await page.goto('/e2e/company-harness.html');
-    await openMenu(page, 'ภาพรวม');
+    await openMenu(page, 'โครงการ');
     const nav = page.getByRole('navigation');
     await expect(page.getByLabel('สิทธิ์บริษัทปัจจุบัน', { exact: true })).toContainText(
       'พนักงานบันทึกข้อมูล',
     );
     await expect(page.getByLabel('สิทธิ์บริษัทปัจจุบัน', { exact: true })).toBeVisible();
-    await expandExtra(page);
-    await expect(nav.getByRole('button', { name: 'การเงินโครงการ', exact: true })).toHaveCount(0);
     await openMenu(page, 'ซิงก์และสำรองข้อมูล');
     await expect(
       page.getByRole('region', { name: 'กู้คืนไฟล์สำรอง JSON', exact: true }),
@@ -47,19 +45,11 @@ for (const viewport of [
       true,
     );
     await page.goto('/e2e/company-harness.html?role=manager');
-    await openMenu(page, 'ภาพรวม');
-    await expandExtra(page);
-    await expect(nav.getByRole('button', { name: 'การเงินโครงการ', exact: true })).toBeVisible();
-    await openMenu(page, 'การเงินโครงการ');
-    await expect(
-      page.getByRole('region', { name: 'ยอดประมาณการโครงการ', exact: true }),
-    ).toContainText('รายรับที่คำนวณได้ 123.00 บาท');
+    await openMenu(page, 'โครงการ');
     await nav.getByRole('button', { name: 'การตั้งค่า', exact: true }).click();
     await expect(page.getByRole('region', { name: 'สมาชิกบริษัท', exact: true })).toHaveCount(0);
     await page.goto('/e2e/company-harness.html');
-    await openMenu(page, 'ภาพรวม');
-    await expandExtra(page);
-    await expect(nav.getByRole('button', { name: 'การเงินโครงการ', exact: true })).toHaveCount(0);
+    await openMenu(page, 'โครงการ');
     await openMenu(page, 'ยืนยันยอดประจำวัน');
     await expect(page.getByRole('cell', { name: /^รอยืนยัน/ })).toBeVisible();
     await expect(page.getByText(/เที่ยวบันทึก 2/).first()).toBeVisible();

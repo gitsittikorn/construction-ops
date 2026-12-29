@@ -10,12 +10,10 @@ import {
   Database,
   Plus,
   Trash2,
-  ArrowUpRight,
   Search,
   Wifi,
   WifiOff,
   RefreshCw,
-  Mountain,
   Check,
   Download,
   X,
@@ -28,10 +26,7 @@ import {
   workTimestamp,
   displayDate,
   saveTrip,
-  validateMaster,
   validateProject,
-  survey,
-  volume,
   csv,
   parseCoordinateInput,
 } from './domain';
@@ -54,15 +49,12 @@ import { pageTitles } from './navigation';
 import SelectableList from './SelectableList';
 import FleetResetPanel from './FleetResetPanel';
 import CloudSyncPanel from './CloudSyncPanel';
-import OperationsDashboard from './OperationsDashboard';
-import { reportRows, reportTotals, emptyReportFilter } from './reports';
+import { reportRows, emptyReportFilter } from './reports';
 import { connectionMessage } from './async';
 import { lazy, Suspense } from 'react';
 const DailyPanel = lazy(() => import('./DailyPanel'));
 const QuickRecordPanel = lazy(() => import('./QuickRecordPanel'));
 const ReportsPanel = lazy(() => import('./ReportsPanel'));
-const SurveyPanel = lazy(() => import('./SurveyPanel'));
-const FinancePanel = lazy(() => import('./FinancePanel'));
 import { companyName, companyLogo } from './branding';
 import LoginPage from './LoginPage';
 import DuplicateReviewPanel from './DuplicateReviewPanel';
@@ -74,7 +66,6 @@ import {
   saveTruckWithDriver,
   assignedDriver,
   matchesMaster,
-  tagNames,
   truckTypes,
   usesTags,
 } from './masterData';
@@ -83,7 +74,6 @@ import FleetList, { fleetRows } from './FleetList';
 import TagFields from './TagFields';
 import TruckExcelPanel from './TruckExcelPanel';
 import PageGuide, { pageDescription } from './PageGuide';
-import { addDemoProject, demoProjectId } from './demoProject';
 const statusText = {
   active: 'กำลังดำเนินการ',
   draft: 'ฉบับร่าง',
@@ -99,7 +89,6 @@ const labels = {
   tag: 'แท็กทีม',
   soilPrice: 'ประวัติราคาดิน',
 };
-const number = (n: number) => n.toLocaleString('th-TH', { maximumFractionDigits: 3 });
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="field">
@@ -114,6 +103,7 @@ export default function App({
 }: { workspace?: CompanyScope & { name?: string }; onSwitchCompany?: () => void } = {}) {
   const [data, setData] = useState<Data>(emptyData),
     [page, setPage] = useState('record'),
+    [email, setEmail] = useState(''),
     [tripView, setTripView] = useState('records'),
     [owner, setOwner] = useState(configured ? '' : workspace ? cacheOwner(workspace) : 'local'),
     [ready, setReady] = useState(false),
@@ -151,8 +141,7 @@ export default function App({
   const [tripDriver, setTripDriver] = useState('');
   const [tripSource, setTripSource] = useState('');
   const [masterTagFilter, setMasterTagFilter] = useState('');
-  const [reportProject, setReportProject] = useState('');
-  const [demoBusy, setDemoBusy] = useState(false);
+  const reportProject = '';
   const [truckTypeFilter, setTruckTypeFilter] = useState('');
   const [projectStatus, setProjectStatus] = useState('');
   const current = useRef(data),
@@ -172,6 +161,7 @@ export default function App({
     () =>
       observeAuth((user) => {
         if (!alive.current) return;
+        setEmail((user as { email?: string } | null)?.email ?? '');
         const nextOwner = user
           ? workspace
             ? workspace.actorUid === user.uid
@@ -188,8 +178,6 @@ export default function App({
         setCloudStatus('');
         setCloudError('');
         setData(emptyData);
-        setReportProject('');
-        setDemoBusy(false);
         setModal(null);
         setDeleting(null);
         setViewing('');
@@ -403,23 +391,6 @@ export default function App({
     setViewing('');
     document.documentElement.scrollTop = 0;
   }
-  async function createDemo() {
-    if (demoBusy || writeLock.current) return;
-    setDemoBusy(true);
-    try {
-      await change((old) => addDemoProject(old, owner));
-      if (!alive.current || account.current !== owner) return;
-      setReportProject(demoProjectId);
-      navigate('reports');
-      setNotice(
-        'เปิดรายงานโครงการ DEMO แล้ว ข้อมูลสมมติแสดงตามรายการปัจจุบัน ยังไม่ยืนยันหลักฐานจริง',
-      );
-    } catch (error) {
-      setError(message(error));
-    } finally {
-      if (alive.current && account.current === owner) setDemoBusy(false);
-    }
-  }
   function open(type: typeof modal, record: typeof editing = null) {
     if (!canManage && type !== 'trip') {
       setError('พนักงานดูข้อมูลนี้ได้ การแก้ไขต้องให้ผู้จัดการดำเนินการ');
@@ -565,12 +536,10 @@ export default function App({
           : `โครงการ ${record.name}`;
     setDeleting({ type, record, label });
   }
-  const todayTrips = data.trips.filter((t) => t.date === workDate()),
-    pending = data.sync
+  const pending = data.sync
       ? Object.values(data.sync.entries).filter((entry) => entry.status !== 'synced').length
       : data.trips.filter((t) => t.syncStatus !== 'synced').length,
-    active = data.projects.filter((p) => p.status === 'active'),
-    trucks = data.masters.filter((m) => m.kind === 'truck');
+    active = data.projects.filter((p) => p.status === 'active');
   const tripRows = data.trips
     .filter(
       (t) =>
@@ -583,7 +552,7 @@ export default function App({
     )
     .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time));
   const projectTripCounts = new Map<string, number>();
-  if (page === 'projects' || page === 'overview')
+  if (page === 'projects')
     for (const row of reportRows(data, emptyReportFilter))
       projectTripCounts.set(row.project, (projectTripCounts.get(row.project) ?? 0) + row.trips);
   const masterName = (id: string) => data.masters.find((m) => m.id === id)?.name ?? '—';
@@ -679,7 +648,6 @@ export default function App({
         </div>
         <SideNav
           page={page}
-          canManage={canManage}
           pending={pending}
           attention={syncNeedsAttention}
           onNavigate={navigate}
@@ -699,7 +667,7 @@ export default function App({
                     ? 'ผู้จัดการ'
                     : 'พนักงานบันทึกข้อมูล'}
               </b>
-              <small>{configured ? 'บัญชี Google' : 'พื้นที่ทำงานในเครื่อง'}</small>
+              <small>{configured ? email || 'บัญชี Google' : 'พื้นที่ทำงานในเครื่อง'}</small>
             </div>
             {configured && (
               <button
@@ -736,7 +704,7 @@ export default function App({
           <div className="page-title">
             <div>
               <span className="eyebrow">พื้นที่ทำงานของคุณ</span>
-              <h1>{page === 'overview' ? 'ภาพรวมการทำงาน' : pageTitles[page]}</h1>
+              <h1>{pageTitles[page]}</h1>
               <p>{pageDescription(page)}</p>
             </div>
             {page === 'masters' && fleetView && canManage && (
@@ -819,178 +787,6 @@ export default function App({
                   {canManage && <BackupRestorePanel key={`restore:${owner}`} owner={owner} />}
                 </>
               )}
-              {page === 'overview' && (
-                <>
-                  {canManage && (
-                    <section
-                      className="demo-project-card"
-                      aria-label="ข้อมูลตัวอย่างสำหรับทดลองใช้งาน"
-                    >
-                      <div>
-                        <span className="demo-tag">DEMO · ข้อมูลสมมติ</span>
-                        <h2>ลองดูหน้าจอและรายงานด้วยข้อมูลตัวอย่าง</h2>
-                        <p>
-                          ชุดข้อมูลเริ่มต้น: รถ 2 คัน · งาน 5 วัน · 80 เที่ยว · 1,200 m³ พร้อมราคา
-                          ค่าใช้จ่าย และงานสำรวจ แยกเป็นโครงการ DEMO
-                          เปลี่ยนเป็นฉบับร่างได้ที่เมนูโครงการ
-                        </p>
-                        <p className="demo-note">
-                          สร้างในพื้นที่ข้อมูลที่คุณใช้อยู่ และรอซิงก์ตามปกติ
-                          ไม่ใช่ยอดงานจริงหรือหลักฐานที่ยืนยันแล้ว
-                        </p>
-                      </div>
-                      <button
-                        className="secondary"
-                        disabled={busy || demoBusy}
-                        onClick={() => void createDemo()}
-                      >
-                        {demoBusy
-                          ? 'กำลังเตรียมข้อมูลตัวอย่าง…'
-                          : data.projects.some((p) => p.id === demoProjectId)
-                            ? 'เปิดรายงาน DEMO'
-                            : 'สร้างโครงการ DEMO และดูรายงาน'}
-                      </button>
-                    </section>
-                  )}
-                  <section className="hero">
-                    <div>
-                      <span className="hero-tag">
-                        <span className="live-dot" /> FIELD OPERATIONS
-                      </span>
-                      <h2>
-                        เริ่มต้นวันทำงาน
-                        <br />
-                        ด้วยข้อมูลที่พร้อมกว่า
-                      </h2>
-                      <p>ติดตามโครงการ บันทึกเที่ยวรถ และดูความคืบหน้าของวันนี้</p>
-                      <button onClick={() => navigate('record')}>
-                        ไปหน้าบันทึกเที่ยว <ArrowUpRight size={17} />
-                      </button>
-                    </div>
-                    <div className="hero-art" aria-hidden="true">
-                      <div className="sun" />
-                      <Mountain size={250} strokeWidth={0.8} />
-                      <Truck size={100} strokeWidth={1.2} />
-                      <span>BUILD ON SOLID GROUND.</span>
-                    </div>
-                  </section>
-                  <section className="stats">
-                    {(
-                      [
-                        [
-                          'เที่ยวรถวันนี้',
-                          reportTotals(
-                            reportRows(data, {
-                              ...emptyReportFilter,
-                              from: workDate(),
-                              to: workDate(),
-                            }),
-                          ).trips,
-                          'เที่ยว',
-                          Truck,
-                        ],
-                        ['โครงการที่ดำเนินการ', active.length, 'โครงการ', FolderOpen],
-                        [
-                          'รถบรรทุกพร้อมใช้งาน',
-                          trucks.filter((t) => t.active).length,
-                          'คัน',
-                          Database,
-                        ],
-                        ['รายการรอซิงก์', pending, 'รายการ', RefreshCw],
-                      ] as const
-                    ).map(([title, value, unit, Icon], i) => (
-                      <article key={String(title)}>
-                        <div className="stat-top">
-                          <span>{String(title)}</span>
-                          <span className={'stat-icon tone-' + i}>
-                            <Icon size={19} />
-                          </span>
-                        </div>
-                        <div className="stat-value">
-                          {String(value)} <small>{String(unit)}</small>
-                        </div>
-                        <small className="muted">
-                          {i === 3
-                            ? 'เก็บอยู่ในอุปกรณ์นี้'
-                            : i === 0
-                              ? 'นับตามวันที่ทำงาน ประเทศไทย'
-                              : 'ข้อมูลจากพื้นที่ทำงานของคุณ'}
-                        </small>
-                      </article>
-                    ))}
-                  </section>
-                  <OperationsDashboard
-                    owner={owner}
-                    data={data}
-                    onDaily={() => navigate('daily')}
-                  />
-                  <div className="dashboard-grid">
-                    <section className="panel">
-                      <div className="section-heading">
-                        <div>
-                          <h2>โครงการที่กำลังดำเนินการ</h2>
-                          <p>ติดตามงานที่คุณดูแล</p>
-                        </div>
-                        <button className="text-button" onClick={() => navigate('projects')}>
-                          ดูทั้งหมด <ArrowUpRight size={15} />
-                        </button>
-                      </div>
-                      {active.length ? (
-                        active.slice(0, 4).map((p) => (
-                          <button
-                            className="project-row"
-                            key={p.id}
-                            onClick={() => open('project', p)}
-                          >
-                            <span className="project-symbol">
-                              <FolderOpen size={22} />
-                            </span>
-                            <span>
-                              <b>{p.name}</b>
-                              <small>{p.location || 'ยังไม่ระบุสถานที่'}</small>
-                            </span>
-                            <span className="badge">{projectTripCounts.get(p.id) ?? 0} เที่ยว</span>
-                            <ArrowUpRight size={16} />
-                          </button>
-                        ))
-                      ) : (
-                        <div className="empty">
-                          <FolderOpen size={34} />
-                          <h3>เริ่มต้นโครงการแรก</h3>
-                          <p>เพิ่มโครงการเพื่อเริ่มบันทึกการทำงาน</p>
-                          <button className="secondary" onClick={() => open('project')}>
-                            <Plus size={16} /> เพิ่มโครงการ
-                          </button>
-                        </div>
-                      )}
-                    </section>
-                    <section className="panel checklist">
-                      <span className="eyebrow">GETTING STARTED</span>
-                      <h2>เตรียมพร้อมก่อนออกหน้างาน</h2>
-                      <p>ตั้งค่าครั้งเดียว ใช้งานได้ทุกวัน</p>
-                      {[
-                        [data.projects.length > 0, 'เพิ่มโครงการแรก', 'projects'],
-                        [trucks.length > 0, 'เพิ่มรถบรรทุก', 'masters'],
-                        [
-                          data.trips.length > 0 ||
-                            (data.workspaces ?? []).some((item) => item.recordType === 'daily'),
-                          'บันทึกเที่ยวดิน',
-                          'record',
-                        ],
-                        [configured, 'เชื่อมต่อระบบคลาวด์', 'settings'],
-                      ].map(([done, title, target], i) => (
-                        <button key={String(title)} onClick={() => navigate(String(target))}>
-                          <span className={done ? 'step done' : 'step'}>
-                            {done ? <Check size={14} /> : i + 1}
-                          </span>
-                          <span>{String(title)}</span>
-                          <ArrowUpRight size={15} />
-                        </button>
-                      ))}
-                    </section>
-                  </div>
-                </>
-              )}
               {page === 'record' && projectPreference.ready && (
                 <Suspense fallback={<p>กำลังเปิดหน้าบันทึกเที่ยว…</p>}>
                   <QuickRecordPanel
@@ -1024,28 +820,6 @@ export default function App({
                     data={data}
                     initialProject={reportProject}
                     showMoney={canManage}
-                  />
-                </Suspense>
-              )}
-              {page === 'finance' && canManage && projectPreference.ready && (
-                <Suspense fallback={<p>กำลังเปิดการเงิน…</p>}>
-                  <FinancePanel
-                    key={owner}
-                    owner={owner}
-                    data={data}
-                    defaultProject={projectPreference.id}
-                    onChange={change}
-                  />
-                </Suspense>
-              )}
-              {page === 'survey' && projectPreference.ready && (
-                <Suspense fallback={<p>กำลังเปิดงานสำรวจ…</p>}>
-                  <SurveyPanel
-                    key={owner}
-                    data={data}
-                    owner={owner}
-                    defaultProject={projectPreference.id}
-                    onChange={change}
                   />
                 </Suspense>
               )}
@@ -1455,26 +1229,8 @@ export default function App({
                   </div>
                 </>
               )}
-              {page === 'survey' && <Calculation />}
               {page === 'settings' && (
                 <div className="settings-grid">
-                  <section className="panel padded">
-                    <h2>การเชื่อมต่อ</h2>
-                    <p>
-                      Firebase:{' '}
-                      <span className="badge">
-                        {configured ? 'ตั้งค่าแล้ว' : 'ยังไม่ได้ตั้งค่า'}
-                      </span>
-                    </p>
-                    <p>
-                      หลักฐานรูปและลายเซ็นเก็บในเครื่องและติดไปในไฟล์ข้อมูลสำรอง JSON ·
-                      ไฟล์เดิมที่เคยอัปโหลด Google Drive กู้คืนได้ที่เมนูซิงก์และสำรองข้อมูล
-                    </p>
-                    <p>
-                      หากยังไม่ได้เชื่อมบริการ
-                      กรุณาติดต่อผู้ดูแลเพื่อตั้งค่าบัญชีและสิทธิ์ใช้งานคลาวด์
-                    </p>
-                  </section>
                   <section className="panel padded" aria-label="โครงการเริ่มต้น">
                     <h2>โครงการเริ่มต้น</h2>
                     <p>ใช้เริ่มกรอกงานใหม่ในบัญชีและ browser นี้ ไม่เปลี่ยนงานหรือแบบร่างเดิม</p>
@@ -1897,89 +1653,5 @@ function Empty({ text, action }: { text: string; action: () => void }) {
         <Plus size={16} /> เพิ่มรายการ
       </button>
     </div>
-  );
-}
-function Calculation() {
-  const [result, setResult] = useState(''),
-    [error, setError] = useState('');
-  function calculate(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = new FormData(e.currentTarget),
-      n = (key: string) => Number(form.get(key));
-    try {
-      if (form.get('mode') === 'level') {
-        const r = survey(n('bm'), n('bs'), n('reading'), n('target'));
-        setResult(
-          `HI ${number(r.hi)} m · RL ${number(r.rl)} m · ถม ${number(r.fill)} m · ตัด ${number(r.cut)} m`,
-        );
-      } else {
-        const r = volume(n('area'), n('height'), n('factor'), n('settlement'), n('capacity'));
-        setResult(
-          `ดินบดอัด ${number(r.compacted)} m³ · เผื่อทรุดตัว ${number(r.allowance)} m³ · ดินหลวม ${number(r.loose)} m³ · ประมาณ ${number(r.trips)} เที่ยว`,
-        );
-      }
-      setError('');
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
-  return (
-    <>
-      <div className="settings-grid">
-        {['level', 'volume'].map((mode) => (
-          <form className="panel padded" key={mode} onSubmit={calculate}>
-            <h2>{mode === 'level' ? 'คำนวณระดับดิน' : 'ประมาณปริมาตรดินถม'}</h2>
-            <p>
-              {mode === 'level'
-                ? 'จุดตั้งกล้องเดียว · อ้างอิง Datum เดียวกัน'
-                : 'กรณีพื้นที่และความสูงถมสม่ำเสมอ'}
-            </p>
-            <input type="hidden" name="mode" value={mode} />
-            {(mode === 'level'
-              ? [
-                  ['bm', 'Benchmark RL (m)'],
-                  ['bs', 'Backsight (m)'],
-                  ['reading', 'Staff reading (m)'],
-                  ['target', 'Target RL (m)'],
-                ]
-              : [
-                  ['area', 'พื้นที่ (m²)'],
-                  ['height', 'ความสูงถม (m)'],
-                  ['factor', 'ตัวคูณดินหลวม / ดินบดอัด'],
-                  ['settlement', 'เผื่อทรุดตัว (%)'],
-                  ['capacity', 'ความจุรถ (m³/เที่ยว)'],
-                ]
-            ).map(([key, label]) => (
-              <Field label={label} key={key}>
-                <input name={key} type="number" step="any" required />
-              </Field>
-            ))}
-            {mode === 'volume' && (
-              <Field label="ที่มาของสมมติฐาน">
-                <input
-                  name="assumptions"
-                  required
-                  placeholder="เช่น ผลทดสอบดิน / ข้อมูลผู้รับเหมา"
-                />
-              </Field>
-            )}
-            <button className="primary" type="submit">
-              คำนวณ
-            </button>
-          </form>
-        ))}
-      </div>
-      {error && (
-        <div role="alert" className="alert error">
-          {error}
-        </div>
-      )}
-      {result && (
-        <div role="status" className="result">
-          {result}
-          <p>ผลคำนวณชั่วคราว ยังไม่บันทึกเป็นรายงานสำรวจ</p>
-        </div>
-      )}
-    </>
   );
 }

@@ -12,8 +12,10 @@ for (const viewport of [
   }) => {
     await page.setViewportSize(viewport);
     await page.goto('/');
-    await openMenu(page, 'ภาพรวม');
-    await expect(page.getByRole('heading', { name: 'ภาพรวมการทำงาน' })).toBeVisible();
+    await openMenu(page, 'โครงการ');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'โครงการ', exact: true }),
+    ).toBeVisible();
     const nav = page.getByRole('navigation');
     const syncMenu = nav.getByRole('button', { name: 'ซิงก์และสำรองข้อมูล', exact: true });
     const panel = page.getByRole('region', { name: 'ความปลอดภัยและซิงก์ข้อมูล' });
@@ -30,7 +32,7 @@ for (const viewport of [
       await persistData('local', prepareSync(fixture(), fixture()));
     });
     await page.reload();
-    await openMenu(page, 'ภาพรวม');
+    await openMenu(page, 'โครงการ');
     await expect(page.getByText('Site', { exact: true })).toBeVisible();
     await expect(indicator).toHaveCount(0);
     await page.evaluate(async () => {

@@ -227,6 +227,7 @@ nav button.selected:before {
   font-size: 11px;
 }
 .profile small {
+  overflow-wrap: anywhere;
   color: #96a096;
   font-size: 9px;
 }

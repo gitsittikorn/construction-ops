@@ -99,7 +99,6 @@ export function validateDaily(data: Data, session: DailySession) {
     for (const [id, kind] of [
       [row.truckId, 'truck'],
       [row.driverId, 'driver'],
-      [row.teamId, 'tag'],
       [row.sourceId, 'source'],
     ])
       if ((id || kind === 'truck') && !data.masters.some((m) => m.id === id && m.kind === kind))
@@ -311,6 +310,8 @@ export function saveDailyRow(
     const old = dailySessions(data)
       .find((s) => s.id === id)
       ?.body.rows.find((r) => r.id === row.id);
+    // An unchanged team that was deleted elsewhere must not block editing the row.
+    if (kind === 'tag' && value === old?.teamId) continue;
     if (
       value &&
       !data.masters.some(

@@ -11,7 +11,7 @@ for (const viewport of [
   }) => {
     await page.setViewportSize(viewport);
     await page.goto('/');
-    await openMenu(page, 'ภาพรวม');
+    await openMenu(page, 'โครงการ');
     await page.evaluate(async () => {
       const storagePath = '/src/storage.ts',
         fixturePath = '/src/test/syncFixtures.ts';
@@ -22,7 +22,7 @@ for (const viewport of [
       await persistData('local', data);
     });
     await page.reload();
-    await openMenu(page, 'ภาพรวม');
+    await openMenu(page, 'โครงการ');
     await expect(page.getByText('Site', { exact: true })).toBeVisible();
     const nav = page.getByRole('navigation');
     await expect(nav.getByRole('button', { name: 'รายงานธุรกิจ', exact: true })).toHaveCount(0);

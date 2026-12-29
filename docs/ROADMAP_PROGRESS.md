@@ -1,5 +1,11 @@
 # Roadmap progress — Construction Ops
 
+## 2026-12-29 - Simpler menu, recorded-day hint and Cloud restore fix (branch features/simplify-menu)
+
+- By user request removed the extra-tools menu (overview with DEMO seeding, project finance, survey) and the obsolete Google Drive connection panel; their end-to-end tests were removed with them. Stored finance and survey records are untouched.
+- The record page now lists recent days that have trips when the chosen day is empty; the signed-in email is shown in the menu.
+- Fixed BUG-018. Not verified on the real account yet.
+
 ## Production deployment of photos in the database - 2026-12-29
 
 User instruction: merge into main, push and deploy. main fast-forwarded to ee8e29a and pushed. Firestore rules and indexes deployed first, then Hosting (first production release without Google Drive). Anonymous probe: index-BwRCCOj6.js, sign-in button, no page errors. NOT VERIFIED: signed-in photo upload and download on the real project, one-time recovery of Drive-only files.

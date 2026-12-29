@@ -10,8 +10,8 @@ beforeEach(async () => {
 });
 it('shows the supplied company logo and company name without the old brand', async () => {
   render(<App />);
-  openMenu('ภาพรวม');
-  await screen.findByText('เริ่มต้นโครงการแรก');
+  openMenu('โครงการ');
+  await screen.findByText('ยังไม่มีโครงการ');
   expect(screen.getByRole('img', { name: companyName })).toHaveAttribute('src', companyLogo);
   expect(screen.getByText(companyName)).toBeInTheDocument();
   expect(screen.queryByText(/ดินดี/)).not.toBeInTheDocument();
@@ -19,8 +19,8 @@ it('shows the supplied company logo and company name without the old brand', asy
 it('creates a project and a truck, records a trip and restores it on reload', async () => {
   const user = userEvent.setup();
   const view = render(<App />);
-  openMenu('ภาพรวม');
-  await screen.findByText('เริ่มต้นโครงการแรก');
+  openMenu('โครงการ');
+  await screen.findByText('ยังไม่มีโครงการ');
   await user.click(screen.getByRole('button', { name: 'เพิ่มโครงการ' }));
   await user.type(screen.getByLabelText('ชื่อโครงการ'), 'โครงการทดสอบ');
   await user.click(screen.getByRole('button', { name: 'บันทึกข้อมูล' }));
@@ -41,8 +41,8 @@ it('creates a project and a truck, records a trip and restores it on reload', as
 it('creates and deactivates each kind of master data', async () => {
   const user = userEvent.setup();
   render(<App />);
-  openMenu('ภาพรวม');
-  await screen.findByText('เริ่มต้นโครงการแรก');
+  openMenu('โครงการ');
+  await screen.findByText('ยังไม่มีโครงการ');
   await user.click(
     within(screen.getByRole('navigation')).getByRole('button', { name: 'ข้อมูลพื้นฐาน' }),
   );
@@ -83,7 +83,7 @@ it('edits and archives projects and filters search results', async () => {
   await persistData('local', { ...emptyData, projects: [project] });
   const user = userEvent.setup();
   render(<App />);
-  openMenu('ภาพรวม');
+  openMenu('โครงการ');
   await screen.findByText('Original');
   await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'โครงการ' }));
   await user.click(screen.getByRole('button', { name: 'แก้ไข Original' }));
@@ -96,39 +96,12 @@ it('edits and archives projects and filters search results', async () => {
   await user.type(screen.getByLabelText('ค้นหาโครงการ'), 'missing');
   expect(screen.queryByText('Changed')).not.toBeInTheDocument();
 });
-it('calculates both survey and fill volume through forms', async () => {
-  const user = userEvent.setup();
-  render(<App />);
-  openMenu('ภาพรวม');
-  await screen.findByText('เริ่มต้นโครงการแรก');
-  openMenu('สำรวจและคำนวณ');
-  for (const [label, value] of [
-    ['Benchmark RL (m)', '100'],
-    ['Backsight (m)', '1.5'],
-    ['Staff reading (m)', '2'],
-    ['Target RL (m)', '101'],
-  ])
-    await user.type(screen.getByLabelText(label), value);
-  await user.click(screen.getAllByRole('button', { name: 'คำนวณ' })[0]);
-  expect(screen.getByRole('status')).toHaveTextContent('RL 99.5 m');
-  for (const [label, value] of [
-    ['พื้นที่ (m²)', '100'],
-    ['ความสูงถม (m)', '2'],
-    ['ตัวคูณดินหลวม / ดินบดอัด', '1.25'],
-    ['เผื่อทรุดตัว (%)', '10'],
-    ['ความจุรถ (m³/เที่ยว)', '12'],
-    ['ที่มาของสมมติฐาน', 'ผลทดสอบ'],
-  ])
-    await user.type(screen.getByLabelText(label), value);
-  await user.click(screen.getAllByRole('button', { name: 'คำนวณ' })[1]);
-  expect(screen.getByRole('status')).toHaveTextContent('23 เที่ยว');
-});
 it('shows offline mode and prints the original trip list from its own page', async () => {
   const print = vi.spyOn(window, 'print').mockImplementation(() => {});
   const user = userEvent.setup();
   render(<App />);
-  openMenu('ภาพรวม');
-  await screen.findByText('เริ่มต้นโครงการแรก');
+  openMenu('โครงการ');
+  await screen.findByText('ยังไม่มีโครงการ');
   window.dispatchEvent(new Event('offline'));
   openMenu('ประวัติแบบเดิม');
   expect(screen.getByText(/รายการรอซิงก์ยังไม่ใช่ข้อมูลยืนยัน/)).toBeInTheDocument();

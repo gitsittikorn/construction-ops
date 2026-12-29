@@ -3,8 +3,8 @@ import { test, expect } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  await openMenu(page, 'ภาพรวม');
-  await expect(page.getByText('เริ่มต้นโครงการแรก', { exact: true })).toBeVisible();
+  await openMenu(page, 'โครงการ');
+  await expect(page.getByText('ยังไม่มีโครงการ', { exact: true })).toBeVisible();
   // Seed only the isolated test browser's IndexedDB, never the user's profile.
   await page.evaluate(async () => {
     const storagePath = '/src/storage.ts';
@@ -52,7 +52,7 @@ test.beforeEach(async ({ page }) => {
     });
   });
   await page.reload();
-  await openMenu(page, 'ภาพรวม');
+  await openMenu(page, 'โครงการ');
   await openMenu(page, 'ประวัติแบบเดิม');
 });
 
@@ -94,7 +94,7 @@ test('all-date searches combine with project filters and empty results preserve 
   await page.getByLabel('ค้นหาเที่ยวรถ').fill('');
   await expect(rows).toHaveCount(3);
   await page.reload();
-  await openMenu(page, 'ภาพรวม');
+  await openMenu(page, 'โครงการ');
   await openMenu(page, 'ประวัติแบบเดิม');
   await page.getByRole('checkbox', { name: 'ทุกวันที่' }).check();
   await expect(rows).toHaveCount(3);

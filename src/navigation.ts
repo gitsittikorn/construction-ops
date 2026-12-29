@@ -6,8 +6,6 @@ export const mainMenu = [
   { id: 'reports', title: 'รายงานและสรุปยอด', pages: ['reports'] },
   { id: 'settings', title: 'การตั้งค่า', pages: ['settings', 'sync'] },
 ] as const;
-/** Less frequent tools, kept in a collapsible section. */
-export const extraPages = ['overview', 'finance', 'survey'] as const;
 export const pageTitles: Record<string, string> = {
   record: 'บันทึกเที่ยวดิน',
   daily: 'ยืนยันยอดประจำวัน',
@@ -17,9 +15,6 @@ export const pageTitles: Record<string, string> = {
   reports: 'รายงานและสรุปยอด',
   settings: 'การตั้งค่า',
   sync: 'ซิงก์และสำรองข้อมูล',
-  overview: 'ภาพรวม',
-  finance: 'การเงินโครงการ',
-  survey: 'สำรวจและคำนวณ',
 };
 /** Sub page labels shown under the open main menu. */
 export const subTitles: Record<string, string> = {
